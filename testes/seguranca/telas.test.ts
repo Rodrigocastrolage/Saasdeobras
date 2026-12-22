@@ -9,6 +9,7 @@ import VisaoGeral from '@/app/app/obras/[id]/page'
 import Materiais from '@/app/app/obras/[id]/materiais/page'
 import Diario from '@/app/app/obras/[id]/diario/page'
 import Cronograma from '@/app/app/obras/[id]/cronograma/page'
+import Historico from '@/app/app/obras/[id]/historico/page'
 import Dinheiro from '@/app/app/obras/[id]/dinheiro/page'
 
 const sessao = vi.hoisted(() => ({ u: null as null | { papel: string } }))
@@ -43,11 +44,11 @@ const abrir = async (pagina: Pagina, id: string) => {
 it('nenhuma tela entrega dinheiro ao perfil de campo, nem em prop; e obra de outra empresa não abre', async () => {
   const u = await empresa('telas'), outra = await empresa('telas-outra')
   const id = await comEmpresa(u, criarObraExemplo)
-  const telas: Record<string, Pagina> = { Painel: Painel as Pagina, VisaoGeral, Materiais, Diario, Cronograma }
+  const telas: Record<string, Pagina> = { Painel: Painel as Pagina, VisaoGeral, Materiais, Diario, Cronograma, Historico }
 
   sessao.u = { ...u, papel: 'admin' }
   // Controle: prova que a busca acha dinheiro onde ele existe.
-  for (const t of ['Painel', 'VisaoGeral', 'Materiais']) expect(await abrir(telas[t], id), t).toMatch(DINHEIRO)
+  for (const t of ['Painel', 'VisaoGeral', 'Materiais', 'Historico']) expect(await abrir(telas[t], id), t).toMatch(DINHEIRO)
 
   sessao.u = { ...u, papel: 'campo' }
   for (const [t, pagina] of Object.entries(telas)) {
@@ -58,7 +59,7 @@ it('nenhuma tela entrega dinheiro ao perfil de campo, nem em prop; e obra de out
   await expect(abrir(Dinheiro, id)).rejects.toThrow('sem permissão')
 
   sessao.u = { ...outra, papel: 'admin' }
-  for (const pagina of [VisaoGeral, Materiais, Diario, Cronograma, Dinheiro]) await expect(abrir(pagina, id)).rejects.toThrow(/404|NOT_FOUND/)
+  for (const pagina of [VisaoGeral, Materiais, Diario, Cronograma, Historico, Dinheiro]) await expect(abrir(pagina, id)).rejects.toThrow(/404|NOT_FOUND/)
 })
 
 // A conversa guardada é montada no servidor: texto que trava a montagem trava o sistema para todas as empresas.

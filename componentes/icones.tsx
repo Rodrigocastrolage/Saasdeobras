@@ -2,6 +2,7 @@
 const TRACOS = {
   geral: <><rect x="3" y="3" width="8" height="8" rx="1.5" /><rect x="13" y="3" width="8" height="8" rx="1.5" /><rect x="3" y="13" width="8" height="8" rx="1.5" /><rect x="13" y="13" width="8" height="8" rx="1.5" /></>,
   entrega: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4" /></>,
+  historico: <><path d="M6 3v18M11 6h9M11 12h9M11 18h9" /><circle cx="6" cy="6" r="2" /><circle cx="6" cy="12" r="2" /><circle cx="6" cy="18" r="2" /></>,
   cronograma: <path d="M3 5h10v3H3zM8 10.5h10v3H8zM12 16h9v3h-9z" />,
   materiais: <path d="M3 6h8v5H3zM13 6h8v5h-8zM8 13h8v5H8z" />,
   dinheiro: <><rect x="3" y="6" width="18" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /></>,

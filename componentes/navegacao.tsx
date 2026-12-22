@@ -19,16 +19,17 @@ export function Navegacao({ lugar, financeiro, edita, equipe }: { lugar: 'latera
   const diario: Item = { href: `${b}/diario`, nome: 'Diário de obra', curto: 'Diário', icone: 'diario' }
   const geral: Item = { href: b, nome: 'Visão geral', curto: 'Início', icone: 'geral' }
   const cronograma: Item = { href: `${b}/cronograma`, nome: 'Cronograma', icone: 'cronograma' }
+  const historico: Item = { href: `${b}/historico`, nome: 'Linha do tempo', icone: 'historico' }
   const dinheiro: Item[] = financeiro ? [{ href: `${b}/dinheiro`, nome: 'Dinheiro', icone: 'dinheiro' }] : []
   const obras: Item = { href: '/app', nome: obra ? 'Todas as obras' : 'Obras', icone: 'obras' }
   const ajustes: Item[] = obra && edita ? [{ href: `${b}/ajustes`, nome: 'Ajustes da obra', icone: 'ajustes' }] : []
   const pessoas: Item[] = equipe ? [{ href: '/app/equipe', nome: 'Equipe', icone: 'equipe' }] : []
   const conta: Item = { href: '/app/conta', nome: 'Conta', icone: 'conta' }
 
-  const cima = obra ? [geral, cronograma, materiais, ...dinheiro, diario, calculadora, assistente] : [obras, calculadora, assistente]
+  const cima = obra ? [geral, historico, cronograma, materiais, ...dinheiro, diario, calculadora, assistente] : [obras, calculadora, assistente]
   const baixo = obra ? [obras, ...ajustes, ...pessoas] : pessoas
   const celular = obra ? [geral, materiais, diario, assistente] : [obras, calculadora, assistente, ...pessoas, conta]
-  const resto = obra ? [cronograma, ...dinheiro, calculadora, ...baixo, conta] : []
+  const resto = obra ? [historico, cronograma, ...dinheiro, calculadora, ...baixo, conta] : []
 
   const ativo = (i: Item) => i.href.split('?')[0] === caminho
   const link = (i: Item, curto = false) => (
