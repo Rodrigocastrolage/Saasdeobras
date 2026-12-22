@@ -38,7 +38,7 @@ it('banco de fora: criptografia com certificado conferido, e o endereço não co
     expect([real.password, real.port]).toEqual(['b#c', 6543])
   }
   // Endereços em que o host lido por um leitor de URL não é o que o pg usa, e IP escrito como número.
-  for (const e of ['postgres://a:b@localhost/x?host=db.exemplo.com', 'postgres://a:b@localhost/x?host=localhost&host=db.exemplo.com', 'socket:db.exemplo.com?host=localhost',
+  for (const e of ['postgres://a:b@localhost/x?host=db.exemplo.com', 'postgres://a:b@localhost/x?host=localhost&host=db.exemplo.com',
     'postgres://a:%zz@db.exemplo.com/x?h%6Fst=localhost', 'postgres://a:b@134744072/x', 'postgres://a:b@0x08080808/x']) {
     const real = new pg.Client(conexao(e)) as unknown as { ssl: unknown }
     expect(real.ssl, e).toMatchObject({ rejectUnauthorized: true })
@@ -64,7 +64,7 @@ it('servidor impostor, com certificado próprio, é recusado sem receber nada', 
 
 it('endereço mal escrito não joga a senha no registro de erros', () => {
   for (const e of ['postgres://ana:segredo#1@db.exemplo.com:porta/x', 'postgres://ana:123/segredo@db.exemplo.com/x', 'postgres://ana:123#segredo@db.exemplo.com/x', 'postgres://ana:segredo%E0@db.exemplo.com/x',
-    'postgres://ana:123?segredo@db.exemplo.com/x', 'postgres://ana:123/seg?segredo@db.exemplo.com/x', 'postgres://ana:123/segredo%40db.exemplo.com/x']) {
+    'postgres://ana:123?segredo@db.exemplo.com/x', 'postgres://ana:123/seg?segredo@db.exemplo.com/x', 'postgres://ana:123/segredo%40db.exemplo.com/x', 'socket:db.exemplo.com?host=localhost']) {
     let erro: unknown
     try { conexao(e) } catch (x) { erro = x }
     expect(erro, e).toBeInstanceOf(Error)
