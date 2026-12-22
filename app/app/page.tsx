@@ -2,9 +2,9 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { criarExemplo } from '@/acoes/obras'
 import { Formulario } from '@/componentes/formulario'
-import { Avanco, Selo } from '@/componentes/pecas'
+import { Avanco, Cabecalho, Prazo, Status } from '@/componentes/pecas'
 import { comEmpresa } from '@/lib/banco'
-import { data, dinheiroCurto } from '@/lib/formato'
+import { data, dinheiroCurto, plural } from '@/lib/formato'
 import { analisarObra, listarObras, SITUACOES } from '@/lib/obra'
 import { pode } from '@/lib/permissoes'
 import { exigir } from '@/lib/sessao'
@@ -22,9 +22,9 @@ export default async function Painel() {
 
   if (!obras.length) return (
     <>
-      <h1>Nenhuma obra ainda</h1>
+      <Cabecalho titulo="Nenhuma obra ainda" />
       {edita ? (
-        <div className="duas">
+        <div className="obras">
           <section className="folha"><h2>Cadastre sua primeira obra</h2><p className="suave">Nome, prazo e orçamento bastam para começar. As etapas mais comuns já vêm prontas.</p>
             <div className="acoes"><Link className="botao" href="/app/obras/nova">Cadastrar obra</Link></div></section>
           <section className="folha"><h2>Quer ver funcionando antes?</h2><p className="suave">Abra uma casa fictícia com quatro meses de lançamentos. Depois é só excluir.</p>
@@ -36,16 +36,17 @@ export default async function Painel() {
 
   return (
     <>
-      <div className="topo"><h1>Obras</h1>{edita && <Link className="botao" href="/app/obras/nova">Cadastrar obra</Link>}</div>
-      <div className="placas">
+      <Cabecalho titulo="Obras" sub={plural(obras.length, 'obra', 'obras')}>{edita && <Link className="botao" href="/app/obras/nova">Cadastrar obra</Link>}</Cabecalho>
+      <div className="obras">
         {obras.map(({ o, a }) => (
-          <Link key={o.id} className="placa" href={`/app/obras/${o.id}`}>
-            <header><h2>{o.nome}</h2><p>{o.endereco || SITUACOES[o.situacao]}</p></header>
-            <div className="corpo">
-              <Avanco real={a.progresso} planejado={o.situacao === 'andamento' ? a.planejado : undefined} />
-              <p className="num">{o.situacao !== 'andamento' ? SITUACOES[o.situacao] : a.fim_estimado ? <>Entrega em <strong>{data(a.fim_estimado)}</strong> <Selo atraso={a.atraso_dias} /></> : a.progresso >= 100 ? 'Pronta para entregar' : 'Sem ritmo para prever a entrega'}</p>
-              {valores && <p className="num suave">Gasto {dinheiroCurto(a.gasto_centavos)} de {dinheiroCurto(o.orcamento_centavos)}</p>}
+          <Link key={o.id} className="folha" href={`/app/obras/${o.id}`}>
+            <div><h2>{o.nome}</h2><p className="suave pequeno">{o.endereco || SITUACOES[o.situacao]}</p></div>
+            <div className="linha">
+              <div><p className="rotulo">Previsão de entrega</p><p className="num"><strong>{o.situacao !== 'andamento' ? SITUACOES[o.situacao] : a.fim_estimado ? data(a.fim_estimado) : a.progresso >= 100 ? 'Pronta para entregar' : 'Sem ritmo para prever'}</strong></p></div>
+              {o.situacao === 'pausada' ? <Status tom="neutro">Pausada</Status> : <Prazo atraso={a.atraso_dias} />}
             </div>
+            <Avanco real={a.progresso} planejado={o.situacao === 'andamento' ? a.planejado : undefined} />
+            {valores && <p className="num suave pequeno">Gasto {dinheiroCurto(a.gasto_centavos)} de {dinheiroCurto(o.orcamento_centavos)}</p>}
           </Link>
         ))}
       </div>

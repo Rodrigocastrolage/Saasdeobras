@@ -5,7 +5,7 @@ import { calcular, SERVICOS, type IdServico, type Servico } from '@/lib/calculad
 import { lerNumero, quantidade } from '@/lib/formato'
 import { Formulario } from './formulario'
 
-export function Calculadora({ obras }: { obras: { id: string; nome: string }[] }) {
+export function Calculadora({ obras, obraId }: { obras: { id: string; nome: string }[]; obraId?: string }) {
   const [servico, setServico] = useState<IdServico>('concreto')
   const [campos, setCampos] = useState<Record<string, string>>({})
   const s: Servico = SERVICOS[servico]
@@ -31,15 +31,15 @@ export function Calculadora({ obras }: { obras: { id: string; nome: string }[] }
         </div>
         <p className="suave pequeno">{s.premissa}</p>
       </section>
-      <section className="folha" aria-live="polite">
+      <section className="folha saida" aria-live="polite">
         <h2>Material necessário</h2>
         {itens ? <>
-          <table><tbody>{itens.map((i) => <tr key={i.nome}><td>{i.nome}</td><td className="dir"><strong>{quantidade(i.quantidade, i.unidade)}</strong></td></tr>)}</tbody></table>
+          <dl>{itens.map((i) => <div key={i.nome}><dt>{i.nome}</dt><dd>{quantidade(i.quantidade, i.unidade)}</dd></div>)}</dl>
           {obras.length > 0 && (
             <Formulario acao={adicionarCalculados} botao="Somar à lista da obra">
               <input type="hidden" name="servico" value={servico} />
               <input type="hidden" name="valores" value={JSON.stringify(valores)} />
-              <label>Obra<select name="obra_id">{obras.map((o) => <option key={o.id} value={o.id}>{o.nome}</option>)}</select></label>
+              <label>Obra<select name="obra_id" defaultValue={obraId}>{obras.map((o) => <option key={o.id} value={o.id}>{o.nome}</option>)}</select></label>
             </Formulario>
           )}
         </> : <p className="suave">Preencha as medidas para ver as quantidades.</p>}

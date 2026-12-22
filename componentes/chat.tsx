@@ -1,5 +1,6 @@
 'use client'
 import { Fragment, useEffect, useRef, useState } from 'react'
+import { Icone, Simbolo } from './icones'
 
 export type Fala = { papel: 'user' | 'assistant'; conteudo: string }
 
@@ -10,11 +11,17 @@ const CONSULTAS: Record<string, string> = {
 
 const negrito = (t: string) => t.split(/\*\*(.+?)\*\*/g).map((p, i) => (i % 2 ? <strong key={i}>{p}</strong> : <Fragment key={i}>{p}</Fragment>))
 
+/** "Reforço da equipe: R$ 14.800" vira linha com o valor à direita. */
+function Item({ children }: { children: string }) {
+  const custo = children.replaceAll('**', '').match(/^(.{2,80}?):\s*((?:[+−-]\s*)?R\$\s?[\d.]+(?:,\d{2})?)\.?$/)
+  return custo ? <li className="custo"><span>{custo[1]}</span><strong>{custo[2]}</strong></li> : <li>{negrito(children)}</li>
+}
+
 /** Só parágrafo, lista e negrito. Nunca vira HTML, link ou imagem: resposta de IA é texto não confiável. */
 function Texto({ children }: { children: string }) {
   const blocos: React.ReactNode[] = []
   let lista: string[] = []
-  const fechar = () => { if (lista.length) blocos.push(<ul key={blocos.length}>{lista.map((l, i) => <li key={i}>{negrito(l)}</li>)}</ul>); lista = [] }
+  const fechar = () => { if (lista.length) blocos.push(<ul key={blocos.length}>{lista.map((l, i) => <Item key={i}>{l}</Item>)}</ul>); lista = [] }
   for (const l of children.split('\n')) {
     const item = l.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)/)
     if (item) { lista.push(item[1]); continue }
@@ -70,25 +77,23 @@ export function Chat({ obraId, conversaId, iniciais, sugestoes }: { obraId: stri
   }
 
   return (
-    <section className="folha chat">
+    <section className="chat">
       <div className="falas">
-        {!falas.length && <>
-          <p className="suave">Pergunte sobre prazo, gasto, material ou qualquer dúvida de obra. As respostas usam o que está lançado no sistema.</p>
-          <div className="sugestoes">{sugestoes.map((s) => <button key={s} type="button" onClick={() => perguntar(s)}>{s}</button>)}</div>
-        </>}
+        {!falas.length && <div className="fala"><Simbolo tamanho={30} /><div><p>Pergunte sobre prazo, gasto, material ou qualquer dúvida de obra. As respostas usam o que está lançado no sistema.</p></div></div>}
         {falas.map((f, i) => f.papel === 'user'
           ? <div key={i} className="fala minha">{f.conteudo}</div>
-          : <div key={i} className="fala"><Texto>{f.conteudo}</Texto></div>)}
+          : <div key={i} className="fala"><Simbolo tamanho={30} /><div><Texto>{f.conteudo}</Texto></div></div>)}
         <p role="status" className="suave">{status}</p>
         {erro && <p role="alert" className="aviso erro">{erro}</p>}
         <div ref={fim} />
       </div>
+      <div className="sugestoes">{sugestoes.map((s) => <button key={s} type="button" disabled={!!status} onClick={() => perguntar(s)}>{s}</button>)}</div>
       <form className="pergunta" onSubmit={(e) => { e.preventDefault(); perguntar(texto) }}>
         <label><span className="oculto">Sua pergunta</span>
-          <textarea rows={1} maxLength={3000} value={texto} placeholder="Ex.: quanto cimento ainda preciso comprar?" onChange={(e) => setTexto(e.target.value)}
+          <textarea rows={1} maxLength={3000} value={texto} placeholder={obraId ? 'Pergunte sobre esta obra…' : 'Pergunte sobre suas obras…'} onChange={(e) => setTexto(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); perguntar(texto) } }} />
         </label>
-        <button className="botao" disabled={!!status || !texto.trim()}>Perguntar</button>
+        <button className="enviar" aria-label="Enviar" disabled={!!status || !texto.trim()}><Icone nome="enviar" /></button>
       </form>
     </section>
   )

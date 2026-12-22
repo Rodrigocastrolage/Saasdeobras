@@ -2,6 +2,7 @@ import { editarObra, excluirObra } from '@/acoes/obras'
 import { CamposObra } from '@/componentes/campos-obra'
 import { Formulario } from '@/componentes/formulario'
 import { obraDaPagina, type PropsObra } from '@/componentes/pagina-obra'
+import { Cabecalho } from '@/componentes/pecas'
 import { SITUACOES } from '@/lib/obra'
 import { pode } from '@/lib/permissoes'
 import { exigir } from '@/lib/sessao'
@@ -11,6 +12,7 @@ export default async function Ajustes({ params }: PropsObra) {
   const { u, obra } = await obraDaPagina((await params).id)
   return (
     <>
+      <Cabecalho titulo="Ajustes da obra" sub={obra.nome} />
       <section className="folha"><h2>Dados da obra</h2>
         <Formulario acao={editarObra} botao="Salvar">
           <input type="hidden" name="obra_id" value={obra.id} />

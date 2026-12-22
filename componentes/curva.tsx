@@ -7,7 +7,7 @@ export type Ponto = { data: string; planejado: number; real: number | null }
 /** Avanço planejado x real, em % da obra. */
 export function Curva({ pontos }: { pontos: Ponto[] }) {
   const [foco, setFoco] = useState<number | null>(null)
-  const L = 640, A = 250, e = 40, b = 26, t = 10, d = 74
+  const L = 640, A = 250, e = 40, b = 26, t = 10, d = 40
   const t0 = Date.parse(pontos[0].data), t1 = Date.parse(pontos.at(-1)!.data)
   const xDe = (iso: string) => e + ((Date.parse(iso) - t0) / (t1 - t0)) * (L - e - d)
   const y = (v: number) => t + (1 - v / 100) * (A - t - b)
@@ -20,10 +20,9 @@ export function Curva({ pontos }: { pontos: Ponto[] }) {
 
   return (
     <div className="formulario">
-      <p className="legenda"><span><i />Real</span><span><i className="plano" />Planejado</span></p>
       <div className="grafico">
         <svg viewBox={`0 0 ${L} ${A}`} role="img" tabIndex={0}
-          aria-label={`Avanço da obra: ${ultimo ? `${numero(Math.round(ultimo.real!))}% feito, contra ${numero(Math.round(ultimo.planejado))}% planejado` : 'sem avanço lançado'}. Use as setas para percorrer.`}
+          aria-label={`Avanço da obra: ${ultimo ? `${numero(Math.round(ultimo.real!))}% feito, contra ${numero(Math.round(ultimo.planejado))}% previsto` : 'sem avanço lançado'}. Use as setas para percorrer.`}
           onPointerMove={(ev) => {
             const r = ev.currentTarget.getBoundingClientRect()
             const x = ((ev.clientX - r.left) / r.width) * L
@@ -35,21 +34,22 @@ export function Curva({ pontos }: { pontos: Ponto[] }) {
             <g key={v}><line x1={e} x2={L - d} y1={y(v)} y2={y(v)} stroke="var(--linha)" /><text x={e - 8} y={y(v) + 4} textAnchor="end">{v}%</text></g>
           ))}
           {marcas.map((m, i) => <text key={i} x={xDe(m)} y={A - 6} textAnchor={i === 0 ? 'start' : i === 3 ? 'end' : 'middle'}>{mesAno(m)}</text>)}
-          <path d={linha(pontos.map((q) => [xDe(q.data), y(q.planejado)]))} fill="none" stroke="var(--planejado)" strokeWidth="2" strokeDasharray="5 4" />
-          <path d={linha(reais.map((q) => [xDe(q.data), y(q.real!)]))} fill="none" stroke="var(--verde)" strokeWidth="2.5" strokeLinejoin="round" />
+          <path d={linha(pontos.map((q) => [xDe(q.data), y(q.planejado)]))} fill="none" stroke="var(--tracejado)" strokeWidth="2" strokeDasharray="5 4" />
+          <path d={linha(reais.map((q) => [xDe(q.data), y(q.real!)]))} fill="none" stroke="var(--marca)" strokeWidth="2.5" strokeLinejoin="round" />
           {ultimo && <>
-            <circle cx={xDe(ultimo.data)} cy={y(ultimo.real!)} r="5" fill="var(--verde)" stroke="var(--folha)" strokeWidth="2" />
-            <text x={xDe(ultimo.data) + 9} y={y(ultimo.real!) + 14} style={{ fill: 'var(--tinta)', fontWeight: 650 }}>{Math.round(ultimo.real!)}%</text>
+            <circle cx={xDe(ultimo.data)} cy={y(ultimo.real!)} r="5" fill="var(--marca)" stroke="var(--folha)" strokeWidth="2" />
+            <text x={xDe(ultimo.data) + 9} y={y(ultimo.real!) + 14} style={{ fill: 'var(--tinta)', fontWeight: 600 }}>{Math.round(ultimo.real!)}%</text>
           </>}
           {p && <line x1={xDe(p.data)} x2={xDe(p.data)} y1={t} y2={A - b} stroke="var(--tinta)" />}
         </svg>
         {p && (
           <div className="dicaflutuante" style={xDe(p.data) > L / 2 ? { right: `${(1 - xDe(p.data) / L) * 100 + 2}%` } : { left: `${(xDe(p.data) / L) * 100 + 2}%` }}>
             <strong>{data(p.data)}</strong><br />
-            {p.real !== null && <>Real: {numero(+p.real.toFixed(1))}%<br /></>}Planejado: {numero(+p.planejado.toFixed(1))}%
+            {p.real !== null && <>Realizado: {numero(+p.real.toFixed(1))}%<br /></>}Previsto: {numero(+p.planejado.toFixed(1))}%
           </div>
         )}
       </div>
+      <p className="legenda"><span><i />Realizado{ultimo && ` ${Math.round(ultimo.real!)}%`}</span><span><i className="plano" />Previsto{ultimo && ` ${Math.round(ultimo.planejado)}%`}</span></p>
     </div>
   )
 }

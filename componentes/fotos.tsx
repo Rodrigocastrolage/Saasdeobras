@@ -28,11 +28,11 @@ export function EnviarFotos({ diarioId, rotulo }: { diarioId: string; rotulo: st
     rota.refresh()
   }
   return (
-    <div className="acoes">
-      <label className="botao discreto anexo">Adicionar fotos
+    <>
+      <label className="maisfoto" title="Adicionar fotos"><span aria-hidden="true">+</span>
         <input type="file" aria-label={rotulo} className="oculto" accept="image/*" multiple disabled={!!estado.enviando} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) enviar(f) }} />
       </label>
-      <span role="status">{estado.enviando}{estado.erro && <span className="aviso erro">{estado.erro}</span>}</span>
-    </div>
+      <span role="status" className="pequeno">{estado.enviando}{estado.erro && <span className="aviso erro">{estado.erro}</span>}</span>
+    </>
   )
 }

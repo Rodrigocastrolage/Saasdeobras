@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 import { alterarMembro, cancelarConvite, convidar, linkDeSenha } from '@/acoes/conta'
 import { BotaoConfirmar, Formulario } from '@/componentes/formulario'
+import { Janela } from '@/componentes/janela'
+import { Cabecalho, Status } from '@/componentes/pecas'
 import { sistema } from '@/lib/banco'
 import { PAPEIS, type Papel } from '@/lib/permissoes'
 import { exigir } from '@/lib/sessao'
@@ -23,14 +25,14 @@ export default async function Equipe() {
   }))
   return (
     <>
-      <h1>Equipe</h1>
+      <Cabecalho titulo="Equipe" sub="Quem entra e o que cada um vê" />
       <div className="duas">
         <section className="folha"><h2>Pessoas</h2>
-          <ul className="etapas">{pessoas.map((p) => (
+          <ul className="pessoas">{pessoas.map((p) => (
             <li key={p.id}>
               <div><h3>{p.nome}{p.id === u.id && ' (você)'}</h3><p className="suave pequeno">{p.email}, {PAPEIS[p.papel as Papel].nome.toLowerCase()}</p></div>
-              {!p.ativo && <div><span className="selo ruim">Sem acesso</span></div>}
-              {p.id !== u.id && <details><summary className="pequeno">Mudar acesso</summary>
+              {!p.ativo && <Status tom="ruim">Sem acesso</Status>}
+              {p.id !== u.id && <Janela botao="Mudar acesso" titulo={`Acesso de ${p.nome}`} className="linkbotao">
                 <Formulario acao={alterarMembro} botao="Salvar" tipo="discreto">
                   <input type="hidden" name="usuario_id" value={p.id} />
                   <div className="campos">
@@ -39,21 +41,21 @@ export default async function Equipe() {
                   </div>
                 </Formulario>
                 {p.ativo && <Formulario acao={linkDeSenha} botao="Gerar link para trocar a senha" tipo="discreto"><input type="hidden" name="usuario_id" value={p.id} /></Formulario>}
-              </details>}
+              </Janela>}
             </li>))}</ul>
-          {convites.length > 0 && <><h2>Convites em aberto</h2><ul>{convites.map((c) => (
-            <li key={c.email} className="topo" style={{ alignItems: 'center' }}><span>{c.email}, {PAPEIS[c.papel as Papel].nome.toLowerCase()}</span><BotaoConfirmar acao={cancelarConvite} campos={{ email: c.email }} texto="Cancelar" pergunta={`Cancelar o convite de ${c.email}?`} /></li>))}</ul></>}
+          {convites.length > 0 && <><h2>Convites em aberto</h2><ul className="pessoas">{convites.map((c) => (
+            <li key={c.email} ><div>{c.email}, {PAPEIS[c.papel as Papel].nome.toLowerCase()}</div><BotaoConfirmar acao={cancelarConvite} campos={{ email: c.email }} texto="Cancelar" pergunta={`Cancelar o convite de ${c.email}?`} /></li>))}</ul></>}
         </section>
         <section className="folha"><h2>Convidar</h2>
           <Formulario acao={convidar} botao="Gerar convite">
             <label>E-mail<input name="email" type="email" required autoComplete="off" /></label>
             <label>Perfil<select name="papel" defaultValue="campo">{opcoes}</select></label>
           </Formulario>
-          <dl className="formulario" style={{ gap: '.6rem' }}>{Object.values(PAPEIS).map((p) => <div key={p.nome}><dt><strong>{p.nome}</strong></dt><dd style={{ fontWeight: 400 }} className="pequeno">{p.descricao}</dd></div>)}</dl>
+          <dl className="descricoes">{Object.values(PAPEIS).map((p) => <div key={p.nome}><dt>{p.nome}</dt><dd>{p.descricao}</dd></div>)}</dl>
         </section>
       </div>
-      <section className="folha"><h2>Registro de acessos</h2>
-        <div className="rolagem"><table><tbody>{eventos.map((e) => <tr key={e.id}><td>{e.quando}</td><td>{e.nome}</td><td>{ACOES[e.acao] ?? e.acao}{e.detalhe && <span className="suave">: {e.detalhe}</span>}</td></tr>)}</tbody></table></div>
+      <section className="folha tabela"><h2>Registro de acessos</h2>
+        <div className="rolagem"><table><tbody>{eventos.map((e) => <tr key={e.id}><td className="mono fixo">{e.quando}</td><td>{e.nome}</td><td>{ACOES[e.acao] ?? e.acao}{e.detalhe && <span className="suave">: {e.detalhe}</span>}</td></tr>)}</tbody></table></div>
       </section>
     </>
   )

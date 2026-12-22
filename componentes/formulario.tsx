@@ -5,14 +5,14 @@ import type { Estado } from '@/lib/acao'
 type Acao = (s: Estado, fd: FormData) => Promise<Estado>
 
 /** Formulário ligado a uma Server Action: mostra erro sem apagar o que a pessoa digitou. */
-export function Formulario({ acao, botao, children, limpar = false, tipo = '', className = 'formulario' }: {
-  acao: Acao; botao: string; children?: React.ReactNode; limpar?: boolean; tipo?: string; className?: string
+export function Formulario({ acao, botao, children, limpar = false, tipo = '' }: {
+  acao: Acao; botao: string; children?: React.ReactNode; limpar?: boolean; tipo?: string
 }) {
   const [estado, enviar, pendente] = useActionState(acao, null)
   const form = useRef<HTMLFormElement>(null)
   useEffect(() => { if (estado?.ok && limpar) form.current?.reset() }, [estado, limpar])
   return (
-    <form ref={form} action={enviar} className={className} onSubmit={(e) => {
+    <form ref={form} action={enviar} className="formulario" onSubmit={(e) => {
       e.preventDefault()
       const fd = new FormData(e.currentTarget)
       startTransition(() => enviar(fd))
@@ -32,7 +32,7 @@ function LinkCopiavel({ caminho }: { caminho: string }) {
   const [copiado, setCopiado] = useState(false)
   const url = `${window.location.origin}${caminho}`
   return (
-    <div className="pergunta">
+    <div className="copiavel">
       <label>Link<input readOnly value={url} onFocus={(e) => e.target.select()} /></label>
       <button type="button" className="botao discreto" onClick={() => navigator.clipboard.writeText(url).then(() => setCopiado(true))}>{copiado ? 'Copiado' : 'Copiar'}</button>
     </div>
@@ -44,7 +44,7 @@ export function BotaoConfirmar({ acao, campos, texto, pergunta }: { acao: Acao; 
   const [estado, enviar, pendente] = useActionState(acao, null)
   return (
     <>
-      <button type="button" className="linkbotao" disabled={pendente} onClick={() => {
+      <button type="button" className="linkbotao apagar" disabled={pendente} onClick={() => {
         if (!window.confirm(pergunta)) return
         const fd = new FormData()
         for (const [k, v] of Object.entries(campos)) fd.set(k, v)

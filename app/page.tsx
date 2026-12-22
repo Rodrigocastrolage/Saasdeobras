@@ -1,14 +1,16 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { Marca, Avanco, ListaDicas } from '@/componentes/pecas'
+import { Icone, type NomeIcone } from '@/componentes/icones'
+import { Alertas, Indicador, Marca, Status } from '@/componentes/pecas'
 import { usuarioAtual } from '@/lib/sessao'
 
-const PARTES = [
-  ['Previsão de entrega', 'O sistema mede o ritmo real das últimas semanas e diz em que dia a obra acaba, quantos dias atrasa e quanto precisa andar por semana para cumprir o prazo.'],
-  ['Material na medida', 'O que foi comprado, usado e perdido, quanto tem no estoque, quantos dias ele dura e quanto falta comprar até o fim. A calculadora transforma medida de parede em saco de cimento.'],
-  ['Dinheiro da obra', 'O que entrou, o que saiu, quanto resta no caixa e quanto a obra vai custar no final se continuar como está.'],
-  ['Diário de obra', 'Tempo, equipe, serviço do dia, ocorrências e fotos, preenchido no celular em um minuto. Quem é de campo lança sem ver valores.'],
-  ['Assistente com IA', 'Pergunte em português: “onde dá para economizar?”, “quanto cimento falta?”. Ele responde com os números da sua obra.'],
+const PARTES: [NomeIcone, string, string][] = [
+  ['entrega', 'Previsão de entrega', 'O sistema mede o ritmo real das últimas semanas e diz em que dia a obra acaba, quantos dias atrasa e quanto precisa andar por semana para cumprir o prazo.'],
+  ['materiais', 'Materiais', 'O que foi comprado, usado e perdido, quantos dias o estoque dura e quanto falta comprar até o fim.'],
+  ['dinheiro', 'Dinheiro', 'O que entrou, o que saiu, quanto resta no caixa e quanto a obra vai custar no final se continuar como está.'],
+  ['diario', 'Diário de obra', 'Clima, equipe, serviços, ocorrências e fotos, preenchido no celular em um minuto. O acesso de campo não mostra valores.'],
+  ['calculadora', 'Calculadora', 'Digite a medida da parede ou da laje e receba a quantidade de cimento, bloco, areia e brita.'],
+  ['assistente', 'Assistente com IA', 'Pergunte em português: “onde dá para economizar?”, “quanto cimento falta?”. Ele responde com os números da sua obra.'],
 ]
 
 export default async function Inicio() {
@@ -19,26 +21,27 @@ export default async function Inicio() {
       <main>
         <section className="abertura">
           <div>
-            <h1>Saiba hoje quando a obra acaba e quanto vai custar</h1>
-            <p>Diário, material e gasto em um lugar só, para engenheiros e empreiteiras. O sistema mostra o atraso e o desperdício enquanto ainda dá para corrigir.</p>
+            <h1>A obra atrasou? Saiba antes.</h1>
+            <p>Diário, material e dinheiro em um lugar só. Veja o problema enquanto ainda dá para corrigir.</p>
             <Link className="botao" href="/cadastro">Criar conta</Link>
           </div>
-          <div className="placa" aria-label="Exemplo de painel de uma obra fictícia" role="figure">
-            <header><h2>Casa térrea 140 m²</h2><p>Obra de exemplo</p></header>
-            <dl><div><dt>Entrega combinada</dt><dd>15/08/2027</dd></div><div><dt>No ritmo atual</dt><dd>06/10/2027</dd></div></dl>
-            <div className="corpo">
-              <Avanco real={38} planejado={49} />
-              <ListaDicas dicas={[
-                { nivel: 'urgente', titulo: 'Bloco 14×19×39 acaba em 2 dias', detalhe: 'Ainda faltam comprar 3.100 un.' },
-                { nivel: 'oportunidade', titulo: 'Você já pagou menos em Cimento 50 kg', detalhe: 'R$ 43 na última compra, R$ 37 na primeira.', economia_centavos: 57000 },
+          <figure aria-label="Exemplo de painel de uma obra fictícia">
+            <div className="indicadores menor">
+              <Indicador rotulo="Previsão de entrega" valor="06/10/2027"><Status tom="ruim">52 dias de atraso</Status></Indicador>
+              <Indicador rotulo="Custo final projetado" valor="R$ 412.000"><Status tom="atencao">8% acima do orçado</Status></Indicador>
+            </div>
+            <div className="folha"><h2>Precisa de atenção</h2>
+              <Alertas dicas={[
+                { nivel: 'urgente', titulo: 'Bloco 14×19×39 acaba em 2 dias', detalhe: 'Falta comprar 3.100 un.' },
+                { nivel: 'atencao', titulo: 'Cimento 14% além do previsto', detalhe: 'Confira traço, espessura e sobra no fim do dia.' },
               ]} />
             </div>
-          </div>
+            <figcaption className="suave pequeno">Exemplo com dados fictícios.</figcaption>
+          </figure>
         </section>
-        <ul className="partes">{PARTES.map(([t, d]) => <li key={t}><h2>{t}</h2><p>{d}</p></li>)}</ul>
+        <ul className="modulos">{PARTES.map(([i, t, d]) => <li key={t} className="folha"><span className="t-marca"><Icone nome={i} tamanho={24} /></span><h2>{t}</h2><p>{d}</p></li>)}</ul>
         <section className="fecho">
-          <h2>Comece com uma obra de exemplo</h2>
-          <p className="suave">Ao criar a conta, você pode abrir uma obra já preenchida e ver tudo funcionando antes de cadastrar a sua.</p>
+          <div><h2>Comece com uma obra de exemplo</h2><p>Ao criar a conta, você pode abrir uma obra já preenchida e ver tudo funcionando antes de cadastrar a sua.</p></div>
           <Link className="botao" href="/cadastro">Criar conta</Link>
         </section>
       </main>

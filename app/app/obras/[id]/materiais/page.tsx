@@ -1,6 +1,8 @@
 import { criarMaterial, editarMaterial, excluirMaterial, excluirMovimento, lancarCompra, lancarUso } from '@/acoes/obras'
 import { BotaoConfirmar, Formulario } from '@/componentes/formulario'
+import { Janela } from '@/componentes/janela'
 import { obraDaPagina, type PropsObra } from '@/componentes/pagina-obra'
+import { Cabecalho, Duracao, emAlerta, Indicador, Status } from '@/componentes/pecas'
 import { comEmpresa } from '@/lib/banco'
 import { aComprar, data, dinheiro, dinheiroCurto, hoje, numero, plural, quantidade } from '@/lib/formato'
 import { analisarObra } from '@/lib/obra'
@@ -24,86 +26,101 @@ const Campos = ({ m, etapas }: { m?: AnaliseMaterial; etapas: Etapa[] }) => (
 export default async function Materiais({ params }: PropsObra) {
   const { u, obra } = await obraDaPagina((await params).id)
   const valores = pode(u, 'financeiro'), edita = pode(u, 'obras'), dia = hoje()
-  const { analise, etapas, movimentos } = await comEmpresa(u, async (q) => ({
+  const { analise, etapas, movimentos, perdas } = await comEmpresa(u, async (q) => ({
     ...(await analisarObra(q, obra)),
     movimentos: await q(
       `select v.id, v.tipo, v.quantidade, v.total_centavos, v.fornecedor, v.data, m.nome, m.unidade, p.nome as autor
          from movimentos v join materiais m on m.id = v.material_id left join usuarios p on p.id = v.autor_id
         where v.obra_id = $1 ${valores ? '' : `and v.tipo <> 'compra'`} order by v.data desc, v.criado_em desc limit 40`, [obra.id]),
+    perdas: await q(`select material_id, sum(quantidade) as total from movimentos where obra_id = $1 and tipo = 'perda' and data >= date_trunc('month', $2::date) group by 1`, [obra.id, dia]),
   }))
   const lista = analise.materiais
   const opcoes = lista.map((m) => <option key={m.id} value={m.id}>{m.nome}{m.etapa && `, ${m.etapa}`} ({quantidade(m.estoque, m.unidade)} em estoque)</option>)
 
+  const alerta = lista.filter(emAlerta).length, comprar = lista.filter((m) => m.falta_comprar > 0)
+  const semPreco = comprar.filter((m) => !m.preco).length
+  const perdido = perdas.reduce((s, p) => s + p.total * (lista.find((m) => m.id === p.material_id)?.preco ?? 0), 0)
+
   return (
     <>
       <datalist id="unidades">{['saco', 'un', 'm²', 'm³', 'm', 'kg', 'barra', 'rolo', 'lata', 'litro', 'milheiro'].map((x) => <option key={x} value={x} />)}</datalist>
-      {lista.length > 0 && (
-        <div className="pares">
-          <section className="folha"><h2>Lançar uso ou perda</h2>
-            <Formulario acao={lancarUso} botao="Lançar" limpar>
-              <label>Material<select name="material_id">{opcoes}</select></label>
-              <div className="campos">
-                <label>O que houve<select name="tipo"><option value="consumo">Usado na obra</option><option value="perda">Quebrou ou estragou</option></select></label>
-                <label>Quantidade<input name="quantidade" inputMode="decimal" required /></label>
-                <label>Data<input name="data" type="date" required defaultValue={dia} max={dia} /></label>
-              </div>
-            </Formulario>
-          </section>
-          {valores && <section className="folha"><h2>Lançar compra</h2>
-            <Formulario acao={lancarCompra} botao="Lançar compra" limpar>
-              <label>Material<select name="material_id">{opcoes}</select></label>
-              <div className="campos">
-                <label>Quantidade<input name="quantidade" inputMode="decimal" required /></label>
-                <label>Valor total pago (R$)<input name="total" inputMode="decimal" required /></label>
-                <label>Fornecedor<input name="fornecedor" maxLength={120} /></label>
-                <label>Data<input name="data" type="date" required defaultValue={dia} max={dia} /></label>
-              </div>
-            </Formulario>
-          </section>}
-        </div>
-      )}
+      <Cabecalho titulo="Materiais" sub={obra.nome}>
+        {edita && <Janela botao="Adicionar material" tipo="discreto">
+          <Formulario acao={criarMaterial} botao="Adicionar" limpar><input type="hidden" name="obra_id" value={obra.id} /><Campos etapas={etapas} /></Formulario>
+        </Janela>}
+        {lista.length > 0 && <Janela botao="Lançar uso" titulo="Lançar uso ou perda" tipo={valores ? 'discreto' : ''}>
+          <Formulario acao={lancarUso} botao="Lançar" limpar>
+            <label>Material<select name="material_id">{opcoes}</select></label>
+            <div className="campos">
+              <label>O que houve<select name="tipo"><option value="consumo">Usado na obra</option><option value="perda">Quebrou ou estragou</option></select></label>
+              <label>Quantidade<input name="quantidade" inputMode="decimal" required /></label>
+              <label>Data<input name="data" type="date" required defaultValue={dia} max={dia} /></label>
+            </div>
+          </Formulario>
+        </Janela>}
+        {lista.length > 0 && valores && <Janela botao="Registrar compra">
+          <Formulario acao={lancarCompra} botao="Lançar compra" limpar>
+            <label>Material<select name="material_id">{opcoes}</select></label>
+            <div className="campos">
+              <label>Quantidade<input name="quantidade" inputMode="decimal" required /></label>
+              <label>Valor total pago (R$)<input name="total" inputMode="decimal" required /></label>
+              <label>Fornecedor<input name="fornecedor" maxLength={120} /></label>
+              <label>Data<input name="data" type="date" required defaultValue={dia} max={dia} /></label>
+            </div>
+          </Formulario>
+        </Janela>}
+      </Cabecalho>
 
-      <section className="folha">
-        <h2>Lista de materiais</h2>
-        {lista.length ? (
-          <div className="rolagem"><table>
-            <thead><tr><th>Material</th><th className="dir">Previsto</th><th className="dir">Usado</th><th className="dir">Estoque</th><th className="dir">Falta comprar</th>{valores && <th className="dir">Custo do que falta</th>}</tr></thead>
+      {lista.length > 0 && <div className="indicadores menor">
+        {valores ? <>
+          <Indicador rotulo="Falta comprar" valor={dinheiroCurto(analise.custo_material_falta_centavos)} />
+          <Indicador rotulo="Perda no mês" valor={dinheiroCurto(perdido)} tom={perdido > 0 ? 'atencao' : undefined} />
+        </> : <>
+          <Indicador rotulo="Itens a comprar" valor={comprar.length} />
+          <Indicador rotulo="Itens com perda no mês" valor={perdas.length} tom={perdas.length ? 'atencao' : undefined} />
+        </>}
+        <Indicador rotulo="Itens em alerta" valor={`${alerta} de ${lista.length}`} tom={alerta ? 'ruim' : undefined} />
+      </div>}
+      {valores && semPreco > 0 && <p className="aviso erro">{plural(semPreco, 'item sem preço', 'itens sem preço')}: o total que falta comprar está incompleto. Informe o preço em Editar.</p>}
+
+      {lista.length ? (
+        <section className="folha tabela" aria-label="Lista de materiais">
+          <div className="rolagem"><table className="cartoes">
+            <thead><tr><th>Material</th><th className="dir">Previsto</th><th className="dir">Comprado</th><th className="dir">Usado</th><th className="dir">Perdido</th><th className="dir">Falta</th><th>Estoque dura</th></tr></thead>
             <tbody>{lista.map((m) => (
               <tr key={m.id}>
                 <td>
                   <strong>{m.nome}</strong>
-                  <div className="suave pequeno">{m.etapa ?? 'Obra toda'}{m.dias_de_estoque !== null && `, estoque para ${plural(m.dias_de_estoque, 'dia', 'dias')}`}</div>
-                  {m.fator !== null && m.fator > 1.1 && <span className="selo medio">{numero(Math.round((m.fator - 1) * 100))}% além do previsto</span>}
-                  {m.uso_nao_lancado && <span className="selo medio">Lance o uso</span>}
-                  {edita && <details><summary className="pequeno">Editar</summary>
-                    <Formulario acao={editarMaterial} botao="Salvar" tipo="discreto"><input type="hidden" name="material_id" value={m.id} /><Campos m={m} etapas={etapas} /></Formulario>
-                    <BotaoConfirmar acao={excluirMaterial} campos={{ material_id: m.id }} texto="Excluir material" pergunta={`Excluir ${m.nome} da lista?`} />
-                  </details>}
+                  <div className="suave pequeno">{m.etapa ?? 'Obra toda'}{valores && `, ${dinheiro(m.preco)} por ${m.unidade}`}</div>
+                  {m.fator !== null && m.fator > 1.1 && <Status tom="atencao">{numero(Math.round((m.fator - 1) * 100))}% além do previsto</Status>}
+                  {m.uso_nao_lancado && <Status tom="atencao">Lance o uso</Status>}
+                  {edita && <div><Janela botao="Editar" titulo={`Editar ${m.nome}`} className="linkbotao">
+                    <Formulario acao={editarMaterial} botao="Salvar"><input type="hidden" name="material_id" value={m.id} /><Campos m={m} etapas={etapas} /></Formulario>
+                    <div><BotaoConfirmar acao={excluirMaterial} campos={{ material_id: m.id }} texto="Excluir material" pergunta={`Excluir ${m.nome} da lista?`} /></div>
+                  </Janela></div>}
                 </td>
-                <td className="dir">{quantidade(m.qtd_prevista, m.unidade)}</td>
-                <td className="dir">{numero(m.consumido)}{m.perdido > 0 && <div className="suave pequeno">+ {numero(m.perdido)} de perda</div>}</td>
-                <td className="dir">{numero(m.estoque)}</td>
-                <td className="dir"><strong>{aComprar(m.falta_comprar, m.unidade)}</strong></td>
-                {valores && <td className="dir">{dinheiroCurto(m.custo_falta_centavos)}<div className="suave pequeno">{dinheiro(m.preco)} por {m.unidade}</div></td>}
+                <td data-rotulo="Previsto" className="dir mono">{quantidade(m.qtd_prevista, m.unidade)}</td>
+                <td data-rotulo="Comprado" className="dir mono">{numero(m.comprado)}</td>
+                <td data-rotulo="Usado" className="dir mono">{numero(m.consumido)}</td>
+                <td data-rotulo="Perdido" className="dir mono">{m.perdido > 0 ? <span className="t-atencao">{numero(m.perdido)}</span> : '0'}</td>
+                <td data-rotulo="Falta" className="dir mono">{m.falta_comprar > 0 ? aComprar(m.falta_comprar, m.unidade) : '0'}{valores && m.falta_comprar > 0 && <div className="suave pequeno">{dinheiroCurto(m.custo_falta_centavos)}</div>}</td>
+                <td data-rotulo="Estoque dura" className="fixo"><Duracao m={m} /><div className="suave pequeno">tem {quantidade(m.estoque, m.unidade)}</div></td>
               </tr>))}
             </tbody>
           </table></div>
-        ) : <p className="suave">A lista está vazia. {edita ? 'Adicione o primeiro material abaixo ou use a calculadora para levantar as quantidades.' : 'O engenheiro ainda não montou a lista.'}</p>}
-        {edita && <details open={!lista.length}><summary>Adicionar material</summary>
-          <Formulario acao={criarMaterial} botao="Adicionar" limpar><input type="hidden" name="obra_id" value={obra.id} /><Campos etapas={etapas} /></Formulario>
-        </details>}
-      </section>
+        </section>
+      ) : <section className="folha"><h2>A lista está vazia</h2><p className="suave">{edita ? 'Adicione o primeiro material ou use a calculadora para levantar as quantidades.' : 'O engenheiro ainda não montou a lista.'}</p></section>}
 
-      {movimentos.length > 0 && <section className="folha">
+      {movimentos.length > 0 && <section className="folha tabela">
         <h2>Últimos lançamentos</h2>
         <div className="rolagem"><table>
           <thead><tr><th>Data</th><th>Material</th><th>Lançamento</th><th className="dir">Quantidade</th>{valores && <><th className="dir">Valor</th><th /></>}</tr></thead>
           <tbody>{movimentos.map((v) => (
             <tr key={v.id}>
-              <td>{data(v.data)}</td><td>{v.nome}</td>
+              <td className="mono fixo">{data(v.data)}</td><td>{v.nome}</td>
               <td>{{ compra: 'Compra', consumo: 'Uso', perda: 'Perda' }[v.tipo as 'compra']}<div className="suave pequeno">{[v.fornecedor, v.autor].filter(Boolean).join(', ')}</div></td>
-              <td className="dir">{quantidade(v.quantidade, v.unidade)}</td>
-              {valores && <><td className="dir">{v.total_centavos !== null && dinheiro(v.total_centavos)}</td>
+              <td className="dir mono">{quantidade(v.quantidade, v.unidade)}</td>
+              {valores && <><td className="dir mono">{v.total_centavos !== null && dinheiro(v.total_centavos)}</td>
                 <td className="dir"><BotaoConfirmar acao={excluirMovimento} campos={{ movimento_id: v.id }} texto="Excluir" pergunta="Excluir este lançamento?" /></td></>}
             </tr>))}
           </tbody>

@@ -13,9 +13,8 @@ export default async function Convite({ params }: { params: Promise<{ token: str
     `select c.email, c.usuario_id, e.nome as empresa from convites c join empresas e on e.id = c.empresa_id
       where ${CONVITE_VALIDO}`, [hashToken(token)]))
   return (
-    <div className="placa">
-      <header><h1>{!c ? 'Link vencido' : c.usuario_id ? 'Criar senha nova' : `Entrar na equipe ${c.empresa}`}</h1></header>
-      <div className="corpo">
+    <>
+      <h1>{!c ? 'Link vencido' : c.usuario_id ? 'Criar senha nova' : `Entrar na equipe ${c.empresa}`}</h1>
         {c ? (
           <Formulario acao={aceitarConvite} botao={c.usuario_id ? 'Salvar senha' : 'Entrar na equipe'}>
             <input type="hidden" name="token" value={token} />
@@ -24,7 +23,6 @@ export default async function Convite({ params }: { params: Promise<{ token: str
             <label>Senha<input name="senha" type="password" autoComplete="new-password" required minLength={10} /><small>Pelo menos 10 caracteres.</small></label>
           </Formulario>
         ) : <p>Este link venceu ou já foi usado. Peça um novo ao administrador da empresa.</p>}
-      </div>
-    </div>
+    </>
   )
 }

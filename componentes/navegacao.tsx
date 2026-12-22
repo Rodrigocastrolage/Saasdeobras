@@ -1,14 +1,48 @@
 'use client'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useSearchParams } from 'next/navigation'
+import { Icone, type NomeIcone } from './icones'
 
-export function Navegacao({ itens, className, rotulo }: { itens: [string, string][]; className: string; rotulo: string }) {
-  const atual = usePathname()
-  // O destino mais específico ganha: "/app" não acende dentro de "/app/equipe".
-  const ativo = itens.map(([h]) => h).filter((h) => atual === h || atual.startsWith(`${h}/`)).sort((a, b) => b.length - a.length)[0]
+type Item = { href: string; nome: string; icone: NomeIcone; curto?: string }
+const UUID = /^[0-9a-f-]{36}$/
+
+/** Dentro de uma obra o menu é o dela; Calculadora e Assistente guardam a obra em ?obra= para não perder o lugar. */
+export function Navegacao({ lugar, financeiro, edita, equipe }: { lugar: 'lateral' | 'inferior'; financeiro: boolean; edita: boolean; equipe: boolean }) {
+  const caminho = usePathname(), busca = useSearchParams()
+  const daUrl = caminho.match(/^\/app\/obras\/([^/]+)/)?.[1] ?? busca.get('obra') ?? ''
+  const obra = UUID.test(daUrl) ? daUrl : null
+  const b = `/app/obras/${obra}`, q = obra ? `?obra=${obra}` : ''
+
+  const calculadora: Item = { href: `/app/calculadora${q}`, nome: 'Calculadora', icone: 'calculadora' }
+  const assistente: Item = { href: `/app/assistente${q}`, nome: 'Assistente', icone: 'assistente' }
+  const materiais: Item = { href: `${b}/materiais`, nome: 'Materiais', icone: 'materiais' }
+  const diario: Item = { href: `${b}/diario`, nome: 'Diário de obra', curto: 'Diário', icone: 'diario' }
+  const geral: Item = { href: b, nome: 'Visão geral', curto: 'Início', icone: 'geral' }
+  const cronograma: Item = { href: `${b}/cronograma`, nome: 'Cronograma', icone: 'cronograma' }
+  const dinheiro: Item[] = financeiro ? [{ href: `${b}/dinheiro`, nome: 'Dinheiro', icone: 'dinheiro' }] : []
+  const obras: Item = { href: '/app', nome: obra ? 'Todas as obras' : 'Obras', icone: 'obras' }
+  const ajustes: Item[] = obra && edita ? [{ href: `${b}/ajustes`, nome: 'Ajustes da obra', icone: 'ajustes' }] : []
+  const pessoas: Item[] = equipe ? [{ href: '/app/equipe', nome: 'Equipe', icone: 'equipe' }] : []
+  const conta: Item = { href: '/app/conta', nome: 'Conta', icone: 'conta' }
+
+  const cima = obra ? [geral, cronograma, materiais, ...dinheiro, diario, calculadora, assistente] : [obras, calculadora, assistente]
+  const baixo = obra ? [obras, ...ajustes, ...pessoas] : pessoas
+  const celular = obra ? [geral, materiais, diario, assistente] : [obras, calculadora, assistente, ...pessoas, conta]
+  const resto = obra ? [cronograma, ...dinheiro, calculadora, ...baixo, conta] : []
+
+  const ativo = (i: Item) => i.href.split('?')[0] === caminho
+  const link = (i: Item, curto = false) => (
+    <Link key={i.href} href={i.href} aria-current={ativo(i) ? 'page' : undefined}><Icone nome={i.icone} tamanho={curto ? 22 : 18} />{curto ? i.curto ?? i.nome : i.nome}</Link>
+  )
+  if (lugar === 'lateral') return (
+    <nav className="menu" aria-label="Principal">{cima.map((i) => link(i))}{baixo.length > 0 && <hr />}{baixo.map((i) => link(i))}</nav>
+  )
   return (
-    <nav className={className} aria-label={rotulo}>
-      {itens.map(([href, nome]) => <Link key={href} href={href} aria-current={href === ativo ? 'page' : undefined}>{nome}</Link>)}
+    <nav className="barra-inferior" aria-label="Principal">
+      {celular.map((i) => link(i, true))}
+      {resto.length > 0 && <details key={caminho} className={resto.some(ativo) ? 'ativa' : ''}>
+        <summary><Icone nome="mais" tamanho={22} />Mais</summary><div className="menu">{resto.map((i) => link(i))}</div>
+      </details>}
     </nav>
   )
 }

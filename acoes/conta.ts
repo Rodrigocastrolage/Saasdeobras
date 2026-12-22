@@ -1,4 +1,5 @@
 'use server'
+import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { sistema } from '@/lib/banco'
@@ -220,4 +221,11 @@ export async function aceitarConvite(_: Estado, fd: FormData): Promise<Estado> {
   if ('erro' in r) return r
   await fecharSessao()
   redirect((await abrirSessao(r.uid, hash)) ? '/app' : '/entrar')
+}
+
+/** Aparência deste aparelho. Não é segredo nem dado da empresa: fica só no cookie. */
+export async function mudarTema(fd: FormData) {
+  const escuro = fd.get('tema') === 'escuro'
+  ;(await cookies()).set('tema', escuro ? 'escuro' : 'claro', { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 31_536_000 })
+  revalidatePath('/', 'layout')
 }
