@@ -46,7 +46,7 @@ export function LerNota({ obraId, materiais, hoje, foto }: { obraId: string; mat
       </label>
       <div role="status" aria-live="polite">{estado.erro && <p className="aviso erro">{estado.erro}</p>}</div>
       <p className="suave pequeno">{foto
-        ? 'O XML é o mais certeiro: peça ao fornecedor. A foto ou o PDF vai inteiro para a Anthropic, empresa de IA fora do Brasil, com os dados que aparecem na nota. A IA pode errar: confira os números. O XML não é enviado a ela.'
+        ? 'O XML é o mais certeiro: peça ao fornecedor. A foto ou o PDF vai inteiro para a OpenAI (ChatGPT), empresa de IA fora do Brasil, com os dados que aparecem na nota. A IA pode errar: confira os números. O XML não é enviado a ela.'
         : 'O XML costuma vir no e-mail do fornecedor junto com a nota. Ler foto e PDF depende da chave da IA, que ainda não foi configurada.'}</p>
       <p><Link href={`/app/obras/${obraId}/materiais`}>Voltar para Materiais</Link></p>
     </section>

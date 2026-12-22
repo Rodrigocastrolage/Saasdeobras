@@ -144,7 +144,7 @@ describe('perfil de campo e IA', () => {
     const rodar = async (papel: 'admin' | 'campo', empresa: string) => {
       const r: Record<string, string> = {}
       for (const f of ferramentas(nova(papel, empresa, u.id)))
-        if (f.name !== 'calcular_material') r[f.name] = String(await f.run({ obra_id, dias: 10 } as never))
+        if (f.nome !== 'calcular_material') r[f.nome] = await f.executar(JSON.stringify({ obra_id, dias: 10 }))
       return r
     }
     const admin = await rodar('admin', e.id)

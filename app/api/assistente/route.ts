@@ -1,10 +1,10 @@
-import Anthropic from '@anthropic-ai/sdk'
+import OpenAI from 'openai'
 import { z } from 'zod'
 import { comEmpresa } from '@/lib/banco'
 import { buscarConversa, criarConversa, marcarFinanceira } from '@/lib/conversas'
 import { lerCorpo } from '@/lib/corpo'
 import { data } from '@/lib/formato'
-import { ferramentas, iaLigada, INSTRUCOES, LIMITE_DIARIO, MODELO } from '@/lib/ia'
+import { codigoAnonimo, erroParaLog, explicarErroIA, ferramentas, iaLigada, INSTRUCOES, LIMITE_DIARIO, MODELO } from '@/lib/ia'
 import { dentroDoLimite } from '@/lib/limites'
 import { buscarObra } from '@/lib/obra'
 import { mesmaOrigem } from '@/lib/origem'
@@ -13,6 +13,10 @@ import { usuarioAtual } from '@/lib/sessao'
 import { reservarUso, somarTokens } from '@/lib/uso'
 
 export const maxDuration = 120
+/** Idas e vindas por pergunta; na última ele responde com o que já consultou. */
+const MAX_PASSOS = 8
+// Teto de custo: uma pergunta conta como uma no limite diário, então não pode virar dezenas de consultas grandes.
+const MAX_CONSULTAS = 8, MAX_LETRAS = 40_000, MAX_ENTRADA = 150_000
 
 const Corpo = z.object({
   pergunta: z.string().trim().min(1).max(3000),
@@ -53,53 +57,66 @@ export async function POST(req: Request) {
   })
   if (!preparo) return erro('Conversa não encontrada.', 404)
   const { obra, conversa, anteriores } = preparo
-  while (anteriores[0]?.papel === 'assistant') anteriores.shift() // a API exige começar pelo usuário
+  while (anteriores[0]?.papel === 'assistant') anteriores.shift() // resposta sem a pergunta só confunde
 
   const contexto = `Hoje é ${data(dia)}. Você fala com ${u.nome}, perfil ${PAPEIS[u.papel].nome}.` +
     (obra ? ` A pessoa está com esta obra aberta: ${JSON.stringify({ id: obra.id, nome: obra.nome })}.` : ' Nenhuma obra aberta; se a pergunta for sobre uma obra, consulte listar_obras.')
 
-  const runner = new Anthropic({ timeout: 90_000 }).beta.messages.toolRunner({
-    model: MODELO,
-    max_tokens: 16_000,
-    max_iterations: 8,
-    stream: true,
-    // Sem thread: a conversa fica só no nosso banco e o modelo reserva (fallbacks) sempre é tentado.
-    thread: false,
-    output_config: { effort: 'medium' },
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
-    system: [{ type: 'text', text: INSTRUCOES, cache_control: { type: 'ephemeral' } }, { type: 'text', text: contexto }],
-    tools: ferramentas(u),
-    messages: [...anteriores.map((m) => ({ role: m.papel, content: m.conteudo })), { role: 'user' as const, content: pergunta }],
-  }, { signal: req.signal })
+  const cliente = new OpenAI({ timeout: 90_000, maxRetries: 1 }), disponiveis = ferramentas(u)
+  const prazo = AbortSignal.any([req.signal, AbortSignal.timeout(110_000)]) // sobra tempo para gravar antes do maxDuration
+  const feitas = new Set<string>()
+  const dialogo: OpenAI.Responses.ResponseInput = [...anteriores.map((m) => ({ role: m.papel, content: m.conteudo })), { role: 'user' as const, content: pergunta }]
 
   const cod = new TextEncoder()
   const saida = new ReadableStream({
     async start(c) {
       const enviar = (o: object) => { try { c.enqueue(cod.encode(JSON.stringify(o) + '\n')) } catch { /* a pessoa fechou a página */ } }
-      let texto = '', entrada = 0, saidaTokens = 0
+      let texto = '', entrada = 0, saidaTokens = 0, recusou = false, cortou = false
       enviar({ t: 'inicio', conversa_id: conversa })
       try {
-        for await (const parte of runner) {
+        for (let passo = 1, ultima = false; !ultima; passo++) {
+          ultima = passo === MAX_PASSOS || entrada > MAX_ENTRADA
           if (texto && !texto.endsWith('\n')) { texto += '\n\n'; enviar({ t: 'texto', v: '\n\n' }) }
-          for await (const ev of parte) {
-            if (ev.type === 'content_block_start' && ev.content_block.type === 'tool_use') enviar({ t: 'consulta', v: ev.content_block.name })
-            if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta') { texto += ev.delta.text; enviar({ t: 'texto', v: ev.delta.text }) }
+          const eventos = await cliente.responses.create({
+            model: MODELO, stream: true, max_output_tokens: 16_000, reasoning: { effort: 'medium' },
+            // A conversa fica só no nosso banco; o raciocínio volta cifrado para seguir entre uma consulta e outra.
+            store: false, include: ['reasoning.encrypted_content'],
+            instructions: `${INSTRUCOES}\n\n${contexto}`, input: dialogo,
+            tools: disponiveis.map((f) => f.definicao), tool_choice: ultima ? 'none' : 'auto', safety_identifier: codigoAnonimo(u.id),
+          }, { signal: prazo })
+          let r: OpenAI.Responses.Response | undefined
+          for await (const ev of eventos) {
+            if (ev.type === 'response.output_item.added' && ev.item.type === 'function_call') enviar({ t: 'consulta', v: ev.item.name })
+            if (ev.type === 'response.output_text.delta') { texto += ev.delta; enviar({ t: 'texto', v: ev.delta }) }
+            if (ev.type === 'response.refusal.delta') recusou = true
+            if (ev.type === 'response.completed' || ev.type === 'response.incomplete' || ev.type === 'response.failed') r = ev.response
           }
-          const m = await parte.finalMessage()
-          entrada += m.usage.input_tokens + (m.usage.cache_read_input_tokens ?? 0) + (m.usage.cache_creation_input_tokens ?? 0)
-          saidaTokens += m.usage.output_tokens
-          if (m.stop_reason === 'refusal') enviar({ t: 'erro', v: 'O assistente não pode responder a essa pergunta. Tente perguntar de outro jeito.' })
-          if (m.stop_reason === 'max_tokens') enviar({ t: 'erro', v: 'A resposta ficou longa e foi cortada. Peça para continuar.' })
+          entrada += r?.usage?.input_tokens ?? 0
+          saidaTokens += r?.usage?.output_tokens ?? 0
+          if (!r || r.status === 'failed') throw Object.assign(new Error(), { name: `resposta ${r?.error?.code ?? 'interrompida'}` })
+          if (recusou || r.incomplete_details?.reason === 'content_filter') { recusou = true; enviar({ t: 'erro', v: 'O assistente não pode responder a essa pergunta. Tente perguntar de outro jeito.' }); break }
+          if (r.status === 'incomplete') { cortou = true; enviar({ t: 'erro', v: 'A resposta ficou longa e foi cortada. Peça para continuar.' }); break }
+          const pedidos = r.output.filter((o) => o.type === 'function_call')
+          if (!pedidos.length) break
+          dialogo.push(...r.output.filter((o) => o.type === 'reasoning' || o.type === 'message' || o.type === 'function_call'))
+          for (const [i, p] of pedidos.entries()) {
+            const chave = `${p.name} ${p.arguments}`
+            let output = 'Limite de consultas por vez. Use o que já tem ou peça menos.'
+            if (feitas.has(chave)) output = 'Consulta repetida: use o resultado que já recebeu.'
+            else if (i < MAX_CONSULTAS) {
+              feitas.add(chave)
+              const f = disponiveis.find((x) => x.nome === p.name)
+              output = f ? await f.executar(p.arguments).catch((e) => { console.error('[assistente] consulta', p.name.slice(0, 40), (e as Error)?.name); return 'A consulta falhou.' }) : 'Ferramenta inexistente.'
+              if (output.length > MAX_LETRAS) output = `${output.slice(0, MAX_LETRAS)}… (cortado: há mais dados que não aparecem aqui; avise a pessoa e indique a tela)`
+            }
+            dialogo.push({ type: 'function_call_output', call_id: p.call_id, output })
+          }
         }
-        if (!texto.trim()) enviar({ t: 'erro', v: 'A resposta veio vazia. Tente perguntar de outro jeito.' })
+        if (!texto.trim() && !recusou && !cortou) enviar({ t: 'erro', v: 'A resposta veio vazia. Tente perguntar de outro jeito.' })
       } catch (e) {
         if (!req.signal.aborted) {
-          console.error('[assistente]', e instanceof Anthropic.APIError ? `${e.status} ${e.requestID} ${e.message}` : e)
-          enviar({ t: 'erro', v:
-            e instanceof Anthropic.AuthenticationError ? 'A chave da IA configurada no servidor foi recusada.'
-            : e instanceof Anthropic.RateLimitError ? 'O serviço de IA está cheio agora. Tente em um minuto.'
-            : 'O assistente falhou no meio da resposta. Tente de novo.' })
+          console.error('[assistente]', erroParaLog(e))
+          enviar({ t: 'erro', v: explicarErroIA(e, 'O assistente falhou no meio da resposta. Tente de novo.') })
         }
       }
       await Promise.all([

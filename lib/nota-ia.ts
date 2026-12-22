@@ -1,7 +1,7 @@
-import Anthropic from '@anthropic-ai/sdk'
-import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod'
+import OpenAI from 'openai'
+import { zodTextFormat } from 'openai/helpers/zod'
 import { z } from 'zod'
-import { MODELO } from '@/lib/ia'
+import { codigoAnonimo, MODELO } from '@/lib/ia'
 import { fechar, identificar, NotaInvalida, ratear, type NotaLida } from '@/lib/nota'
 
 // Uma nota comum fica bem abaixo disso; o teto evita que um PDF de centenas de páginas vire conta alta.
@@ -54,21 +54,24 @@ export function montarNota(b: NotaBruta): NotaLida {
 }
 
 /** Uma chamada só, sem repetir sozinha: cada tentativa é cobrada. O uso volta sempre, para ser registrado mesmo quando a leitura não serve. */
-export async function lerNotaComIA(dados: Buffer, tipo: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf', sinal: AbortSignal) {
-  const cliente = new Anthropic({ timeout: 100_000, maxRetries: 0 }), data = dados.toString('base64')
+export async function lerNotaComIA(dados: Buffer, tipo: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf', usuarioId: string, sinal: AbortSignal) {
+  const cliente = new OpenAI({ timeout: 100_000, maxRetries: 0 }), url = `data:${tipo};base64,${dados.toString('base64')}`
   const arquivo = tipo === 'application/pdf'
-    ? { type: 'document' as const, source: { type: 'base64' as const, media_type: tipo, data } }
-    : { type: 'image' as const, source: { type: 'base64' as const, media_type: tipo, data } }
-  const messages = [{ role: 'user' as const, content: [arquivo, { type: 'text' as const, text: 'Transcreva esta nota.' }] }]
-  const conta = await cliente.messages.countTokens({ model: MODELO, system: INSTRUCOES, messages }, { signal: sinal, timeout: 10_000 })
+    ? { type: 'input_file' as const, filename: 'nota.pdf', file_data: url }
+    : { type: 'input_image' as const, detail: 'high' as const, image_url: url }
+  const pedido = { model: MODELO, instructions: INSTRUCOES, input: [{ role: 'user' as const, content: [arquivo, { type: 'input_text' as const, text: 'Transcreva esta nota.' }] }] }
+  const conta = await cliente.responses.inputTokens.count(pedido, { signal: sinal, timeout: 10_000 })
   if (conta.input_tokens > MAX_TOKENS_ENTRADA) throw new NotaInvalida('Esse arquivo é grande demais para uma nota. Envie só as páginas da nota.')
-  const m = await cliente.beta.messages.create({
-    model: MODELO, max_tokens: 16_000, system: INSTRUCOES, messages,
-    output_config: { effort: 'medium', format: betaZodOutputFormat(Lida) },
-    betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+  const r = await cliente.responses.create({
+    ...pedido, max_output_tokens: 16_000, reasoning: { effort: 'medium' },
+    safety_identifier: codigoAnonimo(usuarioId), store: false, // a OpenAI não guarda a nota para consulta posterior
+    text: { format: zodTextFormat(Lida, 'nota') },
   }, { signal: sinal })
-  const g = m.usage, uso = { entrada: g.input_tokens + (g.cache_read_input_tokens ?? 0) + (g.cache_creation_input_tokens ?? 0), saida: g.output_tokens }
-  return { uso, cortada: m.stop_reason === 'max_tokens', bruta: m.stop_reason === 'end_turn' ? validar(m.content.findLast((b) => b.type === 'text')?.text ?? '') : null }
+  return {
+    uso: { entrada: r.usage?.input_tokens ?? 0, saida: r.usage?.output_tokens ?? 0 },
+    cortada: r.incomplete_details?.reason === 'max_output_tokens',
+    bruta: r.status === 'completed' ? validar(r.output_text) : null,
+  }
 }
 function validar(texto: string): NotaBruta | null {
   try { return Lida.safeParse(JSON.parse(texto)).data ?? null } catch { return null }

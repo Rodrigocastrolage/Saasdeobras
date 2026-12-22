@@ -1,4 +1,6 @@
-import { betaZodTool } from '@anthropic-ai/sdk/helpers/beta/zod'
+import { createHash } from 'node:crypto'
+import OpenAI from 'openai'
+import { zodResponsesFunction } from 'openai/helpers/zod'
 import { z } from 'zod'
 import { comEmpresa } from '@/lib/banco'
 import { calcular, SERVICOS } from '@/lib/calculadora'
@@ -6,9 +8,22 @@ import { analisarObra, buscarObra, CATEGORIAS, listarObras } from '@/lib/obra'
 import { pode, type Usuario } from '@/lib/permissoes'
 import { compararCompras } from '@/lib/previsao'
 
-export const MODELO = process.env.IA_MODELO || 'claude-opus-5-6'
+export const MODELO = process.env.IA_MODELO || 'gpt-6.2-sol'
 export const LIMITE_DIARIO = Number(process.env.IA_LIMITE_DIARIO) || 60
-export const iaLigada = () => Boolean(process.env.ANTHROPIC_API_KEY)
+export const iaLigada = () => Boolean(process.env.OPENAI_API_KEY)
+
+/** Erro da API em palavras de quem usa. Sem crédito e modelo indisponível são problemas de quem administra, não de tentar de novo. */
+export function explicarErroIA(e: unknown, padrao: string) {
+  if (!(e instanceof OpenAI.APIError)) return padrao
+  if (e.code === 'insufficient_quota') return 'A conta da OpenAI está sem crédito. Quem administra o sistema precisa colocar saldo em platform.openai.com.'
+  if (e.status === 401) return 'A chave da IA configurada no servidor foi recusada.'
+  if (e.status === 403 || e.status === 404) return 'A conta da OpenAI não tem acesso ao modelo configurado no servidor.'
+  return e.status === 429 ? 'O serviço de IA está cheio agora. Tente em um minuto.' : padrao
+}
+/** Deixa a OpenAI separar quem abusa sem saber quem é: a chave da conta é uma só para todas as empresas. */
+export const codigoAnonimo = (usuarioId: string) => createHash('sha256').update(usuarioId).digest('hex')
+/** Só o que ajuda a investigar: a mensagem da API pode repetir o que a pessoa enviou. */
+export const erroParaLog = (e: unknown) => (e instanceof OpenAI.APIError ? `${e.status} ${e.code} ${e.requestID}` : (e as Error)?.name)
 
 export const INSTRUCOES = `Você é o assistente de obra de um sistema usado por engenheiros, empreiteiras e mestres de obra no Brasil. Responde em português do Brasil, direto, como um engenheiro experiente falando com um colega.
 
@@ -27,6 +42,20 @@ Limites: você só consulta, não altera nada; para lançar algo, indique a tela
 const reais = (c: number) => Math.round(c) / 100
 const SEM_VALOR = 'O perfil desta pessoa não tem acesso a valores em dinheiro.'
 
+function ferramenta<E extends z.ZodType>({ name, description, inputSchema, run }: { name: string; description: string; inputSchema: E; run: (e: z.infer<E>) => Promise<string> }) {
+  return {
+    nome: name,
+    definicao: zodResponsesFunction({ name, description, parameters: inputSchema }),
+    /** Recebe o JSON escrito pelo modelo: confere antes de usar e devolve sempre texto. */
+    async executar(json: string) {
+      let bruto: unknown
+      try { bruto = JSON.parse(json) } catch { /* cai na validação */ }
+      const e = inputSchema.safeParse(bruto)
+      return e.success ? run(e.data) : 'Parâmetros inválidos.'
+    },
+  }
+}
+
 /** Ferramentas só de leitura. Cada uma abre a própria transação restrita à empresa: o modelo não escolhe de quem são os dados. */
 export function ferramentas(u: Usuario) {
   const dinheiro = pode(u, 'financeiro')
@@ -38,7 +67,7 @@ export function ferramentas(u: Usuario) {
     })
 
   return [
-    betaZodTool({
+    ferramenta({
       name: 'listar_obras',
       description: 'Lista as obras da empresa com id, situação e datas previstas.',
       inputSchema: z.object({}),
@@ -47,7 +76,7 @@ export function ferramentas(u: Usuario) {
         ...(dinheiro && { orcamento_reais: reais(o.orcamento_centavos) }),
       })))),
     }),
-    betaZodTool({
+    ferramenta({
       name: 'resumo_da_obra',
       description: 'Avanço, etapas, entrega estimada pelo ritmo real, dias de atraso e, se o perfil permitir, gasto, saldo, custo final projetado e dicas de economia já calculadas. Use para perguntas de prazo, custo, atraso e economia.',
       inputSchema: z.object({ obra_id }),
@@ -69,7 +98,7 @@ export function ferramentas(u: Usuario) {
         }
       }),
     }),
-    betaZodTool({
+    ferramenta({
       name: 'materiais_da_obra',
       description: 'Cada material com previsto, comprado, usado, perdido, estoque, quanto falta comprar, dias de estoque e, se o perfil permitir, preços, fornecedores e quanto o preço por unidade mudou entre as duas últimas compras.',
       inputSchema: z.object({ obra_id }),
@@ -89,7 +118,7 @@ export function ferramentas(u: Usuario) {
         } })
       }),
     }),
-    betaZodTool({
+    ferramenta({
       name: 'gastos_da_obra',
       description: 'Entradas e gastos por categoria, e os 40 lançamentos mais recentes. Não inclui compras de material, que estão em materiais_da_obra.',
       inputSchema: z.object({ obra_id }),
@@ -100,19 +129,19 @@ export function ferramentas(u: Usuario) {
           .map(({ valor_centavos, ...l }) => ({ ...l, valor: reais(valor_centavos) })),
       })),
     }),
-    betaZodTool({
+    ferramenta({
       name: 'diario_da_obra',
       description: 'Registros do diário de obra, do mais novo ao mais antigo: tempo, equipe, atividades e ocorrências.',
-      inputSchema: z.object({ obra_id, dias: z.number().int().min(1).max(60).default(15).describe('quantos registros trazer') }),
+      inputSchema: z.object({ obra_id, dias: z.number().int().min(1).max(60).describe('quantos registros trazer; 15 se a pessoa não disser') }),
       run: ({ obra_id, dias }) => naObra(obra_id, (q, o) =>
         q('select data, clima_manha, clima_tarde, praticavel, equipe, left(atividades, 1000) as atividades, left(ocorrencias, 1000) as ocorrencias from diarios where obra_id = $1 order by data desc limit $2', [o.id, dias])),
     }),
-    betaZodTool({
+    ferramenta({
       name: 'calcular_material',
-      description: `Calcula a quantidade de material de um serviço. Medidas por serviço: ${Object.entries(SERVICOS).map(([id, s]) => `${id} (${s.campos.map((c) => `${c.id}${c.unidade && ` em ${c.unidade}`}`).join(', ')})`).join('; ')}. A chave "perda" é o percentual de perda, 10 se omitida.`,
-      inputSchema: z.object({ servico: z.enum(Object.keys(SERVICOS) as [string, ...string[]]), medidas: z.record(z.string(), z.number()) }),
+      description: `Calcula a quantidade de material de um serviço. Medidas por serviço: ${Object.entries(SERVICOS).map(([id, s]) => `${id} (${s.campos.map((c) => `${c.id}${c.unidade && ` em ${c.unidade}`}`).join(', ')})`).join('; ')}. A medida "perda" é o percentual de perda, 10 se omitida.`,
+      inputSchema: z.object({ servico: z.enum(Object.keys(SERVICOS) as [string, ...string[]]), medidas: z.array(z.object({ medida: z.string().max(40), valor: z.number() })).max(20) }),
       run: async ({ servico, medidas }) => {
-        const itens = calcular(servico, medidas)
+        const itens = calcular(servico, Object.fromEntries(medidas.map((m) => [m.medida, m.valor])))
         return itens ? JSON.stringify({ itens, premissa: SERVICOS[servico as keyof typeof SERVICOS].premissa }) : 'Medidas faltando ou inválidas.'
       },
     }),

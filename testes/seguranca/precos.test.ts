@@ -61,7 +61,7 @@ it('variação de preço: isolada por empresa, invisível ao campo e com fornece
     const u = { ...a.u, papel }
     sessao.u = u
     const ia: string[] = []
-    for (const f of ferramentas(u)) if (f.name !== 'calcular_material') ia.push(String(await f.run({ obra_id: a.obra, dias: 10 } as never)))
+    for (const f of ferramentas(u)) if (f.nome !== 'calcular_material') ia.push(await f.executar(JSON.stringify({ obra_id: a.obra, dias: 10 })))
     return { materiais: await abrir(Materiais, a.obra), geral: await abrir(VisaoGeral, a.obra), ia: ia.join('\n') }
   }
   const admin = await verTudo('admin'), campo = await verTudo('campo')

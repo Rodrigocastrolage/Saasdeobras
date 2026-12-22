@@ -95,6 +95,7 @@ export function Chat({ obraId, conversaId, iniciais, sugestoes }: { obraId: stri
         </label>
         <button className="enviar" aria-label="Enviar" disabled={!!status || !texto.trim()}><Icone nome="enviar" /></button>
       </form>
+      <p className="suave pequeno">Sua pergunta e os dados da obra consultados vão para a OpenAI (ChatGPT), empresa de IA fora do Brasil. A IA pode errar: confira antes de decidir.</p>
     </section>
   )
 }
