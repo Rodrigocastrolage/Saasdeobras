@@ -66,7 +66,7 @@ input[type=checkbox] { width: 18px; min-height: 18px; height: 18px; accent-color
 .junto { gap: .375rem; }
 .acoes { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem; }
 .aviso { padding: .6rem .75rem; border: 1px solid; border-radius: var(--p); font-size: .8125rem; }
-.aviso.erro { color: var(--ruim); } .aviso.ok { color: var(--bom); }
+.aviso.erro { color: var(--ruim); } .aviso.ok { color: var(--bom); } .aviso.atencao { margin-top: .5rem; color: var(--atencao); }
 
 /* janela */
 dialog { width: min(100% - 2rem, 520px); max-height: calc(100dvh - 2rem); margin: auto; padding: 0; border: 1px solid var(--linha); border-radius: var(--g); background: var(--folha); color: var(--tinta);

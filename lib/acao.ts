@@ -6,7 +6,7 @@ import { pode, type Permissao, type Usuario } from '@/lib/permissoes'
 import { usuarioAtual } from '@/lib/sessao'
 import { lerNumero, somarDias } from '@/lib/formato'
 
-export type Estado = { erro?: string; ok?: string; link?: string } | null
+export type Estado = { erro?: string; ok?: string; alerta?: string; link?: string } | null
 export class ErroUsuario extends Error {}
 
 /**
@@ -15,7 +15,7 @@ export class ErroUsuario extends Error {}
  */
 export async function executar<S extends z.ZodType>(
   permissao: Permissao, esquema: S, fd: FormData,
-  fn: (q: Consulta, d: z.infer<S>, u: Usuario) => Promise<{ ok?: string; ir?: string } | void>,
+  fn: (q: Consulta, d: z.infer<S>, u: Usuario) => Promise<{ ok?: string; alerta?: string; ir?: string } | void>,
 ): Promise<Estado> {
   const u = await usuarioAtual()
   if (!u) redirect('/entrar')
@@ -35,7 +35,7 @@ export async function executar<S extends z.ZodType>(
   }
   revalidatePath('/app', 'layout')
   if (r?.ir) redirect(r.ir)
-  return { ok: r?.ok ?? 'Salvo.' }
+  return { ok: r?.ok ?? 'Salvo.', alerta: r?.alerta }
 }
 
 // ---- Campos de formulário

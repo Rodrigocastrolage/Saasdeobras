@@ -22,6 +22,7 @@ export function Formulario({ acao, botao, children, limpar = false, tipo = '' }:
       <div role="status" aria-live="polite">
         {estado?.erro && <p className="aviso erro">{estado.erro}</p>}
         {estado?.ok && <p className="aviso ok">{estado.ok}</p>}
+        {estado?.alerta && <p className="aviso atencao">{estado.alerta}</p>}
       </div>
       {estado?.link && <LinkCopiavel caminho={estado.link} />}
     </form>

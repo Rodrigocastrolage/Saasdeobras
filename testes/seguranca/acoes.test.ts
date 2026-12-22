@@ -1,7 +1,8 @@
 import { expect, it, vi } from 'vitest'
-import { editarObra } from '@/acoes/obras'
+import { editarObra, lancarCompra } from '@/acoes/obras'
 import { cadastrar, linkDeSenha } from '@/acoes/conta'
 import { comEmpresa, sistema } from '@/lib/banco'
+import { listarMateriais } from '@/lib/obra'
 
 const sessao = vi.hoisted(() => ({ u: null as unknown }))
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }))
@@ -46,4 +47,24 @@ it('em produção o cadastro só abre com CADASTRO_ABERTO=sim, mesmo chamando a 
     expect((await cadastrar(null, form({ ...novo, senha: '123' })))?.erro).not.toMatch(/fechado/)
   } finally { vi.unstubAllEnvs() }
   expect(await sistema((q) => q(`select 1 from empresas where nome = 'Intrusa'`))).toEqual([])
+})
+
+it('compra avisa a mudança de preço, compara com a anterior pela data e não deixa campo lançar nem ver', async () => {
+  const u = await admin('precos@teste.com')
+  const [obra, m] = await comEmpresa(u, async (q) => {
+    const [o] = await q(`insert into obras (nome, inicio, fim_previsto, orcamento_centavos) values ('o','2026-01-01','2026-12-01',1000) returning id`)
+    const [k] = await q(`insert into materiais (obra_id, nome, unidade) values ($1,'Tijolo','un') returning id`, [o.id])
+    return [o.id as string, k.id as string]
+  })
+  const comprar = async (data: string, total: string) => lancarCompra(null, form({ material_id: m, quantidade: '30.000', total, fornecedor: '', data }))
+  expect((await comprar('2026-01-10', '60.000'))?.ok).toBe('Compra de Tijolo lançada.')
+  expect((await comprar('2026-01-20', '0'))?.ok).toBe('Compra de Tijolo lançada.') // doação não vira comparação
+  expect((await comprar('2026-02-10', '70.000'))?.alerta).toMatch(/subiu 16,7%.*10\.000,00 a mais/)
+  expect(await comprar('2026-01-05', '90.000')).toEqual({ ok: 'Compra de Tijolo lançada.' }) // atrasada: nada antes dela
+  const [t] = await comEmpresa(u, (q) => listarMateriais(q, obra, '2026-02-20'))
+  expect(t.compras.map((c) => [c.data, c.total_centavos])).toEqual([['2026-02-10', 7_000_000], ['2026-01-10', 6_000_000]])
+  sessao.u = { ...u, papel: 'campo' }
+  const negado = await comprar('2026-02-11', '80.000')
+  expect(negado?.ok).toBeUndefined()
+  expect(JSON.stringify(negado)).not.toMatch(/R\$|subiu/)
 })

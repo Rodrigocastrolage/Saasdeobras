@@ -6,6 +6,7 @@ export type Obra = {
   inicio: string; fim_previsto: string; orcamento_centavos: number; situacao: 'andamento' | 'pausada' | 'concluida'
 }
 export type Etapa = { id: string; nome: string; ordem: number; peso: number; inicio_previsto: string; fim_previsto: string; progresso: number }
+export type Compra = { data: string; quantidade: number; total_centavos: number; fornecedor: string }
 export type Material = {
   id: string; nome: string; unidade: string; etapa_id: string | null; etapa: string | null
   qtd_prevista: number; preco_previsto_centavos: number
@@ -16,6 +17,8 @@ export type Material = {
   /** preço unitário (centavos) da compra mais recente e da mais barata, com o fornecedor */
   ultimo_preco: number | null; ultimo_fornecedor: string | null
   menor_preco: number | null; menor_fornecedor: string | null
+  /** as duas compras pagas mais recentes, da mais nova para a mais antiga */
+  compras: Compra[]
 }
 export type Entrada = {
   obra: Obra; etapas: Etapa[]; materiais: Material[]
@@ -39,6 +42,29 @@ export function progressoPlanejado(obra: Pick<Obra, 'inicio' | 'fim_previsto'>, 
   const reta = (ini: string, fim: string) => limitar((dias(ini, em) + 1) / (dias(ini, fim) + 1), 0, 1) * 100
   if (!etapas.length) return reta(obra.inicio, obra.fim_previsto)
   return progressoGeral(etapas.map((e) => ({ peso: e.peso, progresso: reta(e.inicio_previsto, e.fim_previsto) })))
+}
+
+export type VariacaoPreco = { pct: number; antes: number; depois: number; diferenca_centavos: number }
+/** Compara o preço por unidade, porque a quantidade muda de uma compra para outra. Diferença = quanto esta compra custou a mais (ou a menos) que ao preço anterior. */
+export function compararCompras(atual?: Compra, anterior?: Compra): VariacaoPreco | null {
+  if (!atual?.total_centavos || !anterior?.total_centavos) return null
+  const antes = anterior.total_centavos / anterior.quantidade, depois = atual.total_centavos / atual.quantidade
+  return { antes, depois, pct: (depois / antes - 1) * 100, diferenca_centavos: Math.round(atual.total_centavos - antes * atual.quantidade) + 0 }
+}
+
+/** A comparação em palavras; null quando o preço ficou praticamente igual (menos de 1%). */
+export function explicarVariacao(unidade: string, atual?: Compra, anterior?: Compra) {
+  const v = compararCompras(atual, anterior)
+  if (!v || !atual || !anterior || Math.abs(v.pct) < 1) return null
+  const subiu = v.pct > 0
+  return {
+    ...v,
+    resumo: `${subiu ? 'subiu' : 'baixou'} ${numero(Math.round(Math.abs(v.pct) * 10) / 10)}%`,
+    detalhe: `Foi de ${dinheiro(v.antes)} para ${dinheiro(v.depois)} por ${unidade}, comparando com a compra de ${fmtData(anterior.data)}${anterior.fornecedor && anterior.fornecedor !== atual.fornecedor ? ` (${anterior.fornecedor})` : ''}. `
+      + `Nesta compra, são ${dinheiro(Math.abs(v.diferenca_centavos))} a ${subiu ? 'mais' : 'menos'}.`
+      + (v.pct > 100 || v.pct < -50 ? ' A diferença é muito grande: confira se a quantidade e o valor foram digitados certo.'
+        : subiu && atual.quantidade < anterior.quantidade / 2 ? ' A quantidade foi bem menor, e isso costuma encarecer.' : ''),
+  }
 }
 
 export type AnaliseMaterial = Material & {
@@ -194,6 +220,7 @@ function gerarDicas(e: Entrada, a: Omit<Analise, 'dicas'>): Dica[] {
   const comprar = (m: AnaliseMaterial) => aComprar(m.falta_comprar, m.unidade)
   const qtd = (n: number, m: Material) => quantidade(n, m.unidade)
 
+  const aumentos: { d: Dica; valor: number }[] = []
   for (const m of a.materiais) {
     if (!pausada && m.dias_de_estoque !== null && m.dias_de_estoque <= 7 && m.falta_comprar > 0)
       d.push({
@@ -219,6 +246,14 @@ function gerarDicas(e: Entrada, a: Omit<Analise, 'dicas'>): Dica[] {
       })
     }
 
+    const preco = explicarVariacao(m.unidade, ...m.compras)
+    // 5% separa aumento de arredondamento e frete. Depois de 60 dias sem comprar, o aviso já não ajuda.
+    if (preco && preco.pct >= 5 && dias(m.compras[0].data, e.hoje) <= 60)
+      aumentos.push({ valor: preco.diferenca_centavos, d: {
+        nivel: 'atencao', titulo: `${m.nome} ${preco.resumo} na última compra`,
+        detalhe: `${preco.detalhe}${m.falta_comprar > 0 ? ` Ainda faltam ${comprar(m)}: peça outra cotação antes de fechar.` : ''}`,
+      } })
+
     if (m.ultimo_preco && m.menor_preco && m.falta_comprar > 0 && m.ultimo_preco > m.menor_preco * 1.05)
       d.push({
         nivel: 'oportunidade',
@@ -241,6 +276,9 @@ function gerarDicas(e: Entrada, a: Omit<Analise, 'dicas'>): Dica[] {
         detalhe: `Foram ${m.compras_30d} compras em 30 dias. Um pedido maior com entrega programada corta frete e dá força para pedir desconto.`,
       })
   }
+
+  // Maior aumento em reais primeiro. É dinheiro já gasto, por isso não vai em economia_centavos.
+  d.push(...aumentos.sort((x, y) => y.valor - x.valor).map((x) => x.d))
 
   const semBaixa = a.materiais.filter((m) => m.uso_nao_lancado).map((m) => m.nome)
   if (semBaixa.length)

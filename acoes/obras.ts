@@ -5,6 +5,7 @@ import { calcular } from '@/lib/calculadora'
 import { dias, lerNumero } from '@/lib/formato'
 import { criarObraExemplo } from '@/lib/exemplo'
 import { criarEtapasPadrao, registrarProgresso } from '@/lib/obra'
+import { explicarVariacao, type Compra } from '@/lib/previsao'
 import type { Consulta } from '@/lib/banco'
 
 const existe = async (r: Promise<unknown[]>) => {
@@ -149,9 +150,14 @@ export async function lancarCompra(_: Estado, fd: FormData) {
   })
   return executar('financeiro', esquema, fd, async (q, d) => {
     const m = await obraDoMaterial(q, d.material_id)
+    const [anterior] = await q<Compra>(
+      `select data, quantidade, total_centavos, fornecedor from movimentos
+        where material_id = $1 and tipo = 'compra' and total_centavos > 0 and data <= $2 order by data desc, criado_em desc, id limit 1`, [d.material_id, d.data])
     await q(`insert into movimentos (obra_id, material_id, tipo, quantidade, total_centavos, fornecedor, data) values ($1,$2,'compra',$3,$4,$5,$6)`,
       [m.obra_id, d.material_id, d.quantidade, d.total, d.fornecedor, d.data])
-    return { ok: `Compra de ${m.nome} lançada.` }
+    const preco = explicarVariacao(m.unidade, { ...d, total_centavos: d.total }, anterior)
+    const ok = `Compra de ${m.nome} lançada.`, mudou = preco && `O preço ${preco.resumo}. ${preco.detalhe}`
+    return preco && preco.pct > 0 ? { ok, alerta: mudou! } : { ok: mudou ? `${ok} ${mudou}` : ok }
   })
 }
 

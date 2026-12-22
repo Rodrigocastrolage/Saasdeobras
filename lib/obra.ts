@@ -1,6 +1,6 @@
 import type { Consulta } from '@/lib/banco'
 import { hoje, somarDias } from '@/lib/formato'
-import { analisar, progressoGeral, type Etapa, type Marco, type Material, type Obra } from '@/lib/previsao'
+import { analisar, progressoGeral, type Compra, type Etapa, type Marco, type Material, type Obra } from '@/lib/previsao'
 
 export const CATEGORIAS = {
   mao_de_obra: 'Mão de obra', material: 'Material avulso', equipamento: 'Equipamento e aluguel',
@@ -29,8 +29,14 @@ export async function buscarObra(q: Consulta, id: string) {
 export const listarEtapas = (q: Consulta, obraId: string) =>
   q<Etapa>('select * from etapas where obra_id = $1 order by ordem, inicio_previsto', [obraId])
 
-export const listarMateriais = (q: Consulta, obraId: string, dia = hoje()) =>
-  q<Material>(
+export async function listarMateriais(q: Consulta, obraId: string, dia = hoje()): Promise<Material[]> {
+  // Compra grátis (doação, sobra de outra obra) não serve de comparação de preço.
+  const compras = await q<Compra & { material_id: string }>(
+    `select material_id, data, quantidade, total_centavos, fornecedor from (
+       select *, row_number() over (partition by material_id order by data desc, criado_em desc, id) as n
+         from movimentos where obra_id = $1 and tipo = 'compra' and total_centavos > 0) c
+      where n <= 2 order by material_id, n`, [obraId])
+  const lista = await q<Omit<Material, 'compras'>>(
     `select m.id, m.nome, m.unidade, m.etapa_id, e.nome as etapa, m.qtd_prevista, m.preco_previsto_centavos,
             coalesce(s.comprado, 0) as comprado, coalesce(s.consumido, 0) as consumido, coalesce(s.perdido, 0) as perdido,
             coalesce(s.consumido_30d, 0) as consumido_30d, coalesce(s.dias_de_uso, 30) as dias_de_uso, coalesce(s.gasto, 0) as gasto_centavos, coalesce(s.compras_30d, 0) as compras_30d,
@@ -55,6 +61,9 @@ export const listarMateriais = (q: Consulta, obraId: string, dia = hoje()) =>
       where m.obra_id = $1 order by e.ordem nulls last, m.nome`,
     [obraId, dia],
   )
+  const porMaterial = Map.groupBy(compras, (c) => c.material_id)
+  return lista.map((m) => ({ ...m, compras: porMaterial.get(m.id) ?? [] }))
+}
 
 export const listarHistorico = (q: Consulta, obraId: string) =>
   q<Marco>('select data, progresso, base from progresso_diario where obra_id = $1 order by data', [obraId])

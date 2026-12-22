@@ -26,7 +26,7 @@ vi.mock('@/componentes/formulario', () => ({ Formulario: espiao.espiar, BotaoCon
 vi.mock('@/componentes/curva', () => ({ Curva: espiao.espiar }))
 vi.mock('@/componentes/fotos', () => ({ EnviarFotos: espiao.espiar }))
 
-const DINHEIRO = /R\$|centavos|preco|preço|fornecedor|orcamento|orçamento|custo|caixa da obra|Depósito São José|Casa do Construtor|Areal do Vale|Folha da equipe/i
+const DINHEIRO = /R\$|centavos|preco|preço|fornecedor|orcamento|orçamento|custo|caixa da obra|Depósito São José|Casa do Construtor|Areal do Vale|Folha da equipe|subiu|baixou|comparativo/i
 
 async function empresa(nome: string) {
   const [e] = await sistema((q) => q('insert into empresas (nome) values ($1) returning id', [nome]))

@@ -4,6 +4,7 @@ import { comEmpresa } from '@/lib/banco'
 import { calcular, SERVICOS } from '@/lib/calculadora'
 import { analisarObra, buscarObra, CATEGORIAS, listarObras } from '@/lib/obra'
 import { pode, type Usuario } from '@/lib/permissoes'
+import { compararCompras } from '@/lib/previsao'
 
 export const MODELO = process.env.IA_MODELO || 'claude-opus-5-6'
 export const LIMITE_DIARIO = Number(process.env.IA_LIMITE_DIARIO) || 60
@@ -70,19 +71,22 @@ export function ferramentas(u: Usuario) {
     }),
     betaZodTool({
       name: 'materiais_da_obra',
-      description: 'Cada material com previsto, comprado, usado, perdido, estoque, quanto falta comprar, dias de estoque e, se o perfil permitir, preços e fornecedores.',
+      description: 'Cada material com previsto, comprado, usado, perdido, estoque, quanto falta comprar, dias de estoque e, se o perfil permitir, preços, fornecedores e quanto o preço por unidade mudou entre as duas últimas compras.',
       inputSchema: z.object({ obra_id }),
       run: ({ obra_id }) => naObra(obra_id, async (q, o) => {
         const { analise } = await analisarObra(q, o)
-        return analise.materiais.map((m) => ({
+        return analise.materiais.map((m) => {
+          const variacao = compararCompras(...m.compras)
+          return {
           nome: m.nome, unidade: m.unidade, etapa: m.etapa, previsto: m.qtd_prevista, comprado: m.comprado, usado: m.consumido, perdido: m.perdido,
           estoque: m.estoque, falta_comprar: Math.ceil(m.falta_comprar * 10) / 10, dias_de_estoque: m.dias_de_estoque, uso_nunca_lancado: m.uso_nao_lancado,
           consumo_vs_previsto: m.fator && +m.fator.toFixed(2),
           ...(dinheiro && {
             ultimo_preco: m.ultimo_preco && reais(m.ultimo_preco), ultimo_fornecedor: m.ultimo_fornecedor,
             menor_preco: m.menor_preco && reais(m.menor_preco), menor_fornecedor: m.menor_fornecedor, custo_do_que_falta: reais(m.custo_falta_centavos),
+            ...(variacao && { preco_da_compra_anterior: reais(variacao.antes), data_da_compra_anterior: m.compras[1].data, variacao_do_preco_pct: +variacao.pct.toFixed(1), diferenca_na_ultima_compra: reais(variacao.diferenca_centavos) }),
           }),
-        }))
+        } })
       }),
     }),
     betaZodTool({

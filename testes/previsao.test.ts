@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { analisar, analisarMaterial, progressoGeral, progressoPlanejado, ritmoRecente, type Marco, type Entrada, type Etapa, type Material } from '@/lib/previsao'
+import { analisar, analisarMaterial, compararCompras, explicarVariacao, progressoGeral, progressoPlanejado, ritmoRecente, type Marco, type Entrada, type Etapa, type Material } from '@/lib/previsao'
 
 const etapa = (p: Partial<Etapa>): Etapa => ({ id: 'e1', nome: 'Alvenaria', ordem: 0, peso: 100, inicio_previsto: '2026-01-01', fim_previsto: '2026-04-10', progresso: 0, ...p })
 const material = (p: Partial<Material>): Material => ({
   id: 'm1', nome: 'Cimento', unidade: 'saco', etapa_id: null, etapa: null, qtd_prevista: 100, preco_previsto_centavos: 4000,
   comprado: 0, consumido: 0, perdido: 0, consumido_30d: 0, dias_de_uso: 30, gasto_centavos: 0, compras_30d: 0,
-  ultimo_preco: null, ultimo_fornecedor: null, menor_preco: null, menor_fornecedor: null, ...p,
+  ultimo_preco: null, ultimo_fornecedor: null, menor_preco: null, menor_fornecedor: null, compras: [], ...p,
 })
 const entrada = (p: Partial<Entrada>): Entrada => ({
   obra: { id: 'o', nome: 'Casa', endereco: '', tipo: 'residencial', area_m2: 100, inicio: '2026-01-01', fim_previsto: '2026-04-11', orcamento_centavos: 10_000_000, situacao: 'andamento' },
@@ -154,5 +154,45 @@ describe('dicas', () => {
     const d = dicas.find((x) => x.titulo.includes('além do previsto'))!
     expect(d.titulo).toContain('20%')
     expect(d.economia_centavos).toBe(10 * 5000)
+  })
+})
+
+describe('comparativo de preços', () => {
+  const compra = (data: string, quantidade: number, reais: number, fornecedor = '') => ({ data, quantidade, total_centavos: reais * 100, fornecedor })
+  const jan = compra('2026-01-10', 30_000, 60_000, 'Olaria A'), fev = compra('2026-02-10', 30_000, 70_000, 'Olaria B')
+  const dica = (compras: typeof jan[], hoje = '2026-02-20') =>
+    analisar(entrada({ hoje, etapas: [etapa({ progresso: 10 })], materiais: [material({ nome: 'Tijolo', unidade: 'un', compras })] })).dicas.find((d) => d.titulo.includes('na última compra'))
+  it('30 mil tijolos de 60 para 70 mil reais', () => {
+    // 2,00 → 2,3333: +16,67%; 70.000 − 30.000 × 2,00 = 10.000 a mais
+    const v = compararCompras(fev, jan)!
+    expect(v.pct).toBeCloseTo(16.667, 2)
+    expect(v.diferenca_centavos).toBe(1_000_000)
+    const d = dica([fev, jan])!
+    expect(d).toMatchObject({ nivel: 'atencao', titulo: 'Tijolo subiu 16,7% na última compra' })
+    expect(d.detalhe.replace(/\s/g, ' ')).toContain('Foi de R$ 2,00 para R$ 2,33 por un, comparando com a compra de 10/01/2026 (Olaria A). Nesta compra, são R$ 10.000,00 a mais.')
+  })
+  it('maior aumento em reais vem primeiro', () => {
+    // areia: 10 × (150 − 100) = 500 a mais; tijolo: 10.000 a mais
+    const areia = material({ id: 'a', nome: 'Areia', compras: [compra('2026-02-10', 10, 1500), compra('2026-01-10', 10, 1000)] })
+    const a = analisar(entrada({ materiais: [areia, material({ id: 't', nome: 'Tijolo', compras: [fev, jan] })] }))
+    expect(a.dicas.filter((d) => d.titulo.includes('subiu')).map((d) => d.titulo.split(' ')[0])).toEqual(['Tijolo', 'Areia'])
+  })
+  it('compara por unidade: gastar mais comprando mais não é aumento', () => {
+    // 60.000 × 2,00 = 120.000
+    expect(compararCompras(compra('2026-02-10', 60_000, 120_000), jan)!.pct).toBe(0)
+    expect(dica([compra('2026-02-10', 60_000, 120_000), jan])).toBeUndefined()
+    // 7,77 ÷ 31 = 38,85 ÷ 155: diferença zero, nunca "-R$ 0,00"
+    expect(Object.is(compararCompras(compra('2026-02-10', 155, 38.85), compra('2026-01-10', 31, 7.77))!.diferenca_centavos, 0)).toBe(true)
+  })
+  it('não avisa sem compra anterior, em queda, abaixo de 5% ou com compra antiga', () => {
+    expect(dica([fev])).toBeUndefined()
+    expect(dica([jan, fev])).toBeUndefined()
+    expect(dica([compra('2026-02-10', 30_000, 62_000), jan])).toBeUndefined() // +3,3%
+    expect(dica([fev, jan], '2026-04-12')).toBeUndefined() // 61 dias
+  })
+  it('queda, quantidade menor e erro de digitação são explicados', () => {
+    expect(explicarVariacao('un', jan, fev)!.resumo).toBe('baixou 14,3%') // 2,00 ÷ 2,3333 − 1
+    expect(explicarVariacao('un', compra('2026-02-10', 1_000, 2_500), jan)!.detalhe).toContain('quantidade foi bem menor')
+    expect(explicarVariacao('un', compra('2026-02-10', 3_000, 60_000), jan)!.detalhe).toContain('digitados certo')
   })
 })

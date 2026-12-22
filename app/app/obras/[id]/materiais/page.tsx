@@ -7,7 +7,7 @@ import { comEmpresa } from '@/lib/banco'
 import { aComprar, data, dinheiro, dinheiroCurto, hoje, numero, plural, quantidade } from '@/lib/formato'
 import { analisarObra } from '@/lib/obra'
 import { pode } from '@/lib/permissoes'
-import type { AnaliseMaterial, Etapa } from '@/lib/previsao'
+import { compararCompras, type AnaliseMaterial, type Etapa } from '@/lib/previsao'
 
 const br = (n: number) => String(n).replace('.', ',')
 
@@ -39,6 +39,8 @@ export default async function Materiais({ params }: PropsObra) {
 
   const alerta = lista.filter(emAlerta).length, comprar = lista.filter((m) => m.falta_comprar > 0)
   const semPreco = comprar.filter((m) => !m.preco).length
+  // Do maior aumento em reais para a maior queda.
+  const precos = valores ? lista.flatMap((m) => { const v = compararCompras(...m.compras); return v ? [{ m, v }] : [] }).sort((x, y) => y.v.diferenca_centavos - x.v.diferenca_centavos) : []
   const perdido = perdas.reduce((s, p) => s + p.total * (lista.find((m) => m.id === p.material_id)?.preco ?? 0), 0)
 
   return (
@@ -110,6 +112,22 @@ export default async function Materiais({ params }: PropsObra) {
           </table></div>
         </section>
       ) : <section className="folha"><h2>A lista está vazia</h2><p className="suave">{edita ? 'Adicione o primeiro material ou use a calculadora para levantar as quantidades.' : 'O engenheiro ainda não montou a lista.'}</p></section>}
+
+      {precos.length > 0 && <section className="folha tabela">
+        <h2>Comparativo de preços</h2>
+        <p className="suave pequeno">Preço por unidade nas duas últimas compras de cada material. A diferença é o que a última compra custou a mais ou a menos por causa do preço.</p>
+        <div className="rolagem"><table className="cartoes">
+          <thead><tr><th>Material</th><th className="dir">Compra anterior</th><th className="dir">Última compra</th><th>Preço</th><th className="dir">Diferença</th></tr></thead>
+          <tbody>{precos.map(({ m, v }) => (
+            <tr key={m.id}>
+              <td><strong>{m.nome}</strong><div className="suave pequeno">por {m.unidade}</div></td>
+              {[m.compras[1], m.compras[0]].map((c, i) => <td key={i} data-rotulo={i ? 'Última compra' : 'Compra anterior'} className="dir mono">{dinheiro(i ? v.depois : v.antes)}<div className="suave pequeno">{[data(c.data), c.fornecedor].filter(Boolean).join(', ')}</div></td>)}
+              <td data-rotulo="Preço" className="fixo">{Math.abs(v.pct) < 1 ? <span className="suave">Igual</span> : <Status tom={v.pct >= 5 ? 'atencao' : v.pct > 0 ? 'neutro' : 'bom'}>{v.pct > 0 ? 'Subiu' : 'Baixou'} {numero(Math.round(Math.abs(v.pct) * 10) / 10)}%</Status>}</td>
+              <td data-rotulo="Diferença" className="dir mono">{v.diferenca_centavos > 0 && '+'}{dinheiro(v.diferenca_centavos)}</td>
+            </tr>))}
+          </tbody>
+        </table></div>
+      </section>}
 
       {movimentos.length > 0 && <section className="folha tabela">
         <h2>Últimos lançamentos</h2>

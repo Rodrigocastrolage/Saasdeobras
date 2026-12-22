@@ -151,7 +151,7 @@ describe('perfil de campo e IA', () => {
     expect(admin.resumo_da_obra).toContain('custo_final_projetado')
     const campo = Object.values(await rodar('campo', e.id)).join('\n')
     expect(campo).toContain('Cimento')
-    expect(campo).not.toMatch(/orcamento_reais|preco|fornecedor|custo|saldo|R\$|valor":/)
+    expect(campo).not.toMatch(/orcamento_reais|preco|fornecedor|custo|saldo|variacao|compra_anterior|subiu|R\$|valor":/)
     const alheia = await rodar('admin', outra.id)
     expect(alheia.listar_obras).toBe('[]')
     for (const n of ['resumo_da_obra', 'materiais_da_obra', 'gastos_da_obra', 'diario_da_obra']) expect(alheia[n]).toContain('Obra não encontrada')
