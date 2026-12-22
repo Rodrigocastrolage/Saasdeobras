@@ -2,7 +2,8 @@
 import { z } from 'zod'
 import { centavos, dataISO, dataPassada, ErroUsuario, executar, id, marcado, numeroBR, texto, textoOpcional, type Estado } from '@/lib/acao'
 import { calcular } from '@/lib/calculadora'
-import { dias, lerNumero } from '@/lib/formato'
+import { dias, lerNumero, plural } from '@/lib/formato'
+import { chaveDoItem } from '@/lib/nota'
 import { criarObraExemplo } from '@/lib/exemplo'
 import { criarEtapasPadrao, registrarProgresso } from '@/lib/obra'
 import { explicarVariacao, type Compra } from '@/lib/previsao'
@@ -143,6 +144,17 @@ async function obraDoMaterial(q: Consulta, materialId: string) {
   return { ...m, estoque: s.estoque as number }
 }
 
+type DadosCompra = { quantidade: number; total: number; fornecedor: string; data: string; nota?: string; nota_itens?: string[] }
+/** Grava a compra e devolve a mudança de preço em relação à compra paga anterior do mesmo material. */
+async function registrarCompra(q: Consulta, materialId: string, m: { obra_id: string; unidade: string }, d: DadosCompra) {
+  const [anterior] = await q<Compra>(
+    `select data, quantidade, total_centavos, fornecedor from movimentos
+      where material_id = $1 and tipo = 'compra' and total_centavos > 0 and data <= $2 order by data desc, criado_em desc, id limit 1`, [materialId, d.data])
+  await q(`insert into movimentos (obra_id, material_id, tipo, quantidade, total_centavos, fornecedor, data, nota, nota_itens) values ($1,$2,'compra',$3,$4,$5,$6,$7,$8)`,
+    [m.obra_id, materialId, d.quantidade, d.total, d.fornecedor, d.data, d.nota ?? '', d.nota_itens ?? []])
+  return explicarVariacao(m.unidade, { ...d, total_centavos: d.total }, anterior)
+}
+
 export async function lancarCompra(_: Estado, fd: FormData) {
   const esquema = z.object({
     material_id: id, quantidade: numeroBR('a quantidade', { min: 0.001 }), total: centavos('o valor total'),
@@ -150,14 +162,60 @@ export async function lancarCompra(_: Estado, fd: FormData) {
   })
   return executar('financeiro', esquema, fd, async (q, d) => {
     const m = await obraDoMaterial(q, d.material_id)
-    const [anterior] = await q<Compra>(
-      `select data, quantidade, total_centavos, fornecedor from movimentos
-        where material_id = $1 and tipo = 'compra' and total_centavos > 0 and data <= $2 order by data desc, criado_em desc, id limit 1`, [d.material_id, d.data])
-    await q(`insert into movimentos (obra_id, material_id, tipo, quantidade, total_centavos, fornecedor, data) values ($1,$2,'compra',$3,$4,$5,$6)`,
-      [m.obra_id, d.material_id, d.quantidade, d.total, d.fornecedor, d.data])
-    const preco = explicarVariacao(m.unidade, { ...d, total_centavos: d.total }, anterior)
+    const preco = await registrarCompra(q, d.material_id, m, d)
     const ok = `Compra de ${m.nome} lançada.`, mudou = preco && `O preço ${preco.resumo}. ${preco.detalhe}`
     return preco && preco.pct > 0 ? { ok, alerta: mudou! } : { ok: mudou ? `${ok} ${mudou}` : ok }
+  })
+}
+
+const semNulo = (max: number) => z.string().max(max).transform((s) => s.replaceAll('\0', ''))
+const itemDaNota = z.object({
+  material: z.union([id, z.literal('novo')], { error: 'Escolha o material de cada item, ou marque para não lançar.' }),
+  descricao: semNulo(200), nome: semNulo(120), unidade: semNulo(20),
+  quantidade: numeroBR('a quantidade de cada item', { min: 0.001 }), total: centavos('o valor de cada item'),
+}).refine((i) => i.material !== 'novo' || (i.nome.trim() && i.unidade.trim()), 'Preencha o nome e a unidade do material novo.')
+
+/** Lança a nota já conferida: tudo ou nada. */
+export async function lancarNota(_: Estado, fd: FormData) {
+  const esquema = z.object({
+    obra_id: id, fornecedor: textoOpcional(), data: dataPassada, nota: textoOpcional(160), repetir: marcado,
+    itens: z.string().max(400_000).transform((s, c) => { try { return JSON.parse(s) as unknown } catch { c.addIssue('Leia a nota de novo.'); return z.NEVER } })
+      .pipe(z.array(itemDaNota).min(1, 'Marque pelo menos um item para lançar.').max(300, 'A nota tem itens demais.')),
+  })
+  return executar('financeiro', esquema, fd, async (q, d) => {
+    // Trava a obra: dois toques em "Lançar" não gravam a mesma nota duas vezes.
+    await existe(q('select id from obras where id = $1 for update', [d.obra_id]))
+    if (d.nota && !d.repetir) {
+      const [ja] = await q<{ data: string }>('select data from movimentos where obra_id = $1 and nota = $2 limit 1', [d.obra_id, d.nota])
+      if (ja) throw new ErroUsuario('Essa nota já foi lançada nesta obra. Para lançar de novo, leia a nota outra vez e marque a confirmação.')
+    }
+    // Linhas do mesmo material viram uma compra só; senão uma seria comparada com a outra como se fosse aumento.
+    const compras = new Map<string, { quantidade: number; total: number; nota_itens: string[] }>()
+    for (const i of d.itens) {
+      let material = i.material
+      if (material === 'novo') {
+        const nome = i.nome.trim(), unidade = i.unidade.trim()
+        const [mesmo] = await q<{ id: string }>('select id from materiais where obra_id = $1 and lower(nome) = lower($2) and lower(unidade) = lower($3) order by criado_em limit 1', [d.obra_id, nome, unidade])
+        material = (mesmo ?? (await q<{ id: string }>('insert into materiais (obra_id, nome, unidade) values ($1,$2,$3) returning id', [d.obra_id, nome, unidade]))[0]).id
+      }
+      const c = compras.get(material) ?? { quantidade: 0, total: 0, nota_itens: [] }
+      c.quantidade = Math.round((c.quantidade + i.quantidade) * 1000) / 1000; c.total += i.total
+      if (c.quantidade > 1e9 || c.total > 1e11) throw new ErroUsuario('A soma dos itens do mesmo material passou do limite. Confira as quantidades e os valores.')
+      const chave = chaveDoItem(i.descricao)
+      if (chave && !c.nota_itens.includes(chave)) c.nota_itens.push(chave)
+      compras.set(material, c)
+    }
+    const aumentos: { texto: string; valor: number }[] = []
+    for (const [material, c] of [...compras].sort(([a], [b]) => (a < b ? -1 : 1))) {
+      const m = await obraDoMaterial(q, material)
+      if (m.obra_id !== d.obra_id) throw new ErroUsuario('Material não encontrado.')
+      const preco = await registrarCompra(q, material, m, { ...c, fornecedor: d.fornecedor, data: d.data, nota: d.nota })
+      if (preco && preco.pct > 0) aumentos.push({ texto: `${m.nome} ${preco.resumo}. ${preco.detalhe}`, valor: preco.diferenca_centavos })
+    }
+    aumentos.sort((a, b) => b.valor - a.valor)
+    const mostrar = aumentos.slice(0, 5).map((a) => a.texto)
+    if (aumentos.length > 5) mostrar.push(`E mais ${aumentos.length - 5} com aumento. Veja o Comparativo de preços em Materiais.`)
+    return { ok: `Nota lançada: ${plural(compras.size, 'compra', 'compras')}.`, alerta: mostrar.join('\n') || undefined }
   })
 }
 

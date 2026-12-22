@@ -12,6 +12,7 @@ SaaS de gestão de obras: diário, material, dinheiro, previsão de entrega, dic
 - `lib/banco.ts`: `comEmpresa(u, fn)` (normal, isolado por RLS) e `sistema(fn)` (irrestrito, só contas)
 - `lib/acao.ts`: `executar()`, porta única das ações: sessão → permissão → validação → transação
 - `lib/previsao.ts`, `lib/calculadora.ts`: contas puras, sem banco. `lib/ia.ts`: instruções e ferramentas do chat
+- `lib/nota.ts`: leitura do XML da nota e sugestão de material (puro). `lib/nota-ia.ts`: foto/PDF pela IA. `POST /api/nota` só lê; quem grava é `lancarNota`, depois da conferência
 - `acoes/`: Server Actions. `app/`: páginas. `componentes/`: peças
 
 ## Regras que não se negociam

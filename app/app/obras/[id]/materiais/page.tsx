@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { criarMaterial, editarMaterial, excluirMaterial, excluirMovimento, lancarCompra, lancarUso } from '@/acoes/obras'
 import { BotaoConfirmar, Formulario } from '@/componentes/formulario'
 import { Janela } from '@/componentes/janela'
@@ -60,6 +61,7 @@ export default async function Materiais({ params }: PropsObra) {
             </div>
           </Formulario>
         </Janela>}
+        {valores && <Link className="botao discreto" href={`/app/obras/${obra.id}/nota`}>Ler nota</Link>}
         {lista.length > 0 && valores && <Janela botao="Registrar compra">
           <Formulario acao={lancarCompra} botao="Lançar compra" limpar>
             <label>Material<select name="material_id">{opcoes}</select></label>

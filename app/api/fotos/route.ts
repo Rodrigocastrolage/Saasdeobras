@@ -1,3 +1,4 @@
+import { tipoDeImagem } from '@/lib/arquivo'
 import { comEmpresa } from '@/lib/banco'
 import { lerCorpo } from '@/lib/corpo'
 import { dentroDoLimite } from '@/lib/limites'
@@ -8,14 +9,6 @@ import { usuarioAtual } from '@/lib/sessao'
 const MAXIMO = 3 * 1024 * 1024
 const erro = (mensagem: string, status: number) => Response.json({ erro: mensagem }, { status })
 
-/** O tipo sai dos bytes do arquivo, nunca do nome nem do Content-Type enviado. */
-function tipoReal(b: Buffer) {
-  if (b.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return 'image/jpeg'
-  if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png'
-  if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'image/webp'
-  return null
-}
-
 export async function POST(req: Request) {
   if (!mesmaOrigem(req)) return erro('Origem não permitida.', 403)
   const u = await usuarioAtual()
@@ -25,7 +18,7 @@ export async function POST(req: Request) {
   if (!(await dentroDoLimite(`foto:${u.id}`, 120, 3600))) return erro('Muitas fotos seguidas. Tente mais tarde.', 429)
   const dados = await lerCorpo(req, MAXIMO)
   if (!dados) return erro('Foto grande demais (máximo 3 MB).', 413)
-  const mime = tipoReal(dados)
+  const mime = tipoDeImagem(dados)
   if (!mime) return erro('Envie uma foto JPG, PNG ou WebP.', 415)
   return comEmpresa(u, async (q) => {
     const [d] = await q('select id from diarios where id = $1 for update', [diario])

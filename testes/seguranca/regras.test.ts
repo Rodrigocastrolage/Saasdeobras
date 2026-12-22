@@ -121,12 +121,12 @@ describe('regras do código', () => {
   it('sem HTML cru, eval ou segredo no navegador', () => {
     for (const [f, t] of codigo) {
       expect(t, f).not.toMatch(/dangerouslySetInnerHTML|\beval\(|new Function\(|NEXT_PUBLIC_/)
-      if (/^'use client'/.test(t)) expect(t, f).not.toMatch(/process\.env|@\/lib\/(banco|sessao|ia|senha)'/)
+      if (/^'use client'/.test(t)) expect(t, f).not.toMatch(/process\.env|@\/lib\/(banco|sessao|ia|nota-ia|uso|senha)'/)
     }
   })
   it('sistema() (acesso irrestrito) só nos arquivos conhecidos', () => {
     const usam = codigo.filter(([, t]) => /\bsistema\(/.test(t)).map(([f]) => f).sort()
-    expect(usam).toEqual(['acoes/conta.ts', 'app/(conta)/convite/[token]/page.tsx', 'app/api/assistente/route.ts', 'app/app/equipe/page.tsx', 'lib/limites.ts', 'lib/sessao.ts'])
+    expect(usam).toEqual(['acoes/conta.ts', 'app/(conta)/convite/[token]/page.tsx', 'app/app/equipe/page.tsx', 'lib/limites.ts', 'lib/sessao.ts', 'lib/uso.ts'])
   })
 })
 

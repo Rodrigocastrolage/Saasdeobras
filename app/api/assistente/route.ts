@@ -1,15 +1,16 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
-import { comEmpresa, sistema } from '@/lib/banco'
+import { comEmpresa } from '@/lib/banco'
 import { buscarConversa, criarConversa, marcarFinanceira } from '@/lib/conversas'
 import { lerCorpo } from '@/lib/corpo'
-import { data, hoje } from '@/lib/formato'
+import { data } from '@/lib/formato'
 import { ferramentas, iaLigada, INSTRUCOES, LIMITE_DIARIO, MODELO } from '@/lib/ia'
 import { dentroDoLimite } from '@/lib/limites'
 import { buscarObra } from '@/lib/obra'
 import { mesmaOrigem } from '@/lib/origem'
 import { PAPEIS } from '@/lib/permissoes'
 import { usuarioAtual } from '@/lib/sessao'
+import { reservarUso, somarTokens } from '@/lib/uso'
 
 export const maxDuration = 120
 
@@ -33,12 +34,8 @@ export async function POST(req: Request) {
   if (!(await dentroDoLimite(`ia:${u.id}`, 10, 60))) return erro('Muitas perguntas seguidas. Espere um minuto.', 429)
   const { pergunta, obra_id } = corpo.data
 
-  // Reserva a pergunta antes de chamar a API, para que chamadas em paralelo não furem o limite.
-  const dia = hoje()
-  const [uso] = await sistema((q) => q<{ perguntas: number }>(
-    `insert into uso_ia as x (empresa_id, dia, perguntas) values ($1, $2, 1)
-     on conflict (empresa_id, dia) do update set perguntas = x.perguntas + 1 returning perguntas`, [u.empresa_id, dia]))
-  if (uso.perguntas > LIMITE_DIARIO) return erro(`Sua empresa usou as ${LIMITE_DIARIO} perguntas de hoje. Amanhã libera de novo.`, 429)
+  const dia = await reservarUso(u.empresa_id)
+  if (!dia) return erro(`Sua empresa usou as ${LIMITE_DIARIO} perguntas de hoje. Amanhã libera de novo.`, 429)
 
   const preparo = await comEmpresa(u, async (q) => {
     const obra = obra_id ? await buscarObra(q, obra_id) : null
@@ -107,7 +104,7 @@ export async function POST(req: Request) {
       }
       await Promise.all([
         texto.trim() && comEmpresa(u, (q) => q(`insert into mensagens (conversa_id, papel, conteudo) values ($1, 'assistant', $2)`, [conversa, texto.trim()])),
-        sistema((q) => q('update uso_ia set tokens_entrada = tokens_entrada + $3, tokens_saida = tokens_saida + $4 where empresa_id = $1 and dia = $2', [u.empresa_id, dia, entrada, saidaTokens])),
+        somarTokens(u.empresa_id, dia, entrada, saidaTokens),
       ]).catch((e) => console.error('[assistente] ao salvar', e))
       try { c.close() } catch { /* já fechado */ }
     },

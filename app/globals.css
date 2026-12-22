@@ -65,7 +65,7 @@ input[type=checkbox] { width: 18px; min-height: 18px; height: 18px; accent-color
 .formulario { display: grid; gap: 1rem; min-width: 0; }
 .junto { gap: .375rem; }
 .acoes { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem; }
-.aviso { padding: .6rem .75rem; border: 1px solid; border-radius: var(--p); font-size: .8125rem; }
+.aviso { white-space: pre-line; padding: .6rem .75rem; border: 1px solid; border-radius: var(--p); font-size: .8125rem; }
 .aviso.erro { color: var(--ruim); } .aviso.ok { color: var(--bom); } .aviso.atencao { margin-top: .5rem; color: var(--atencao); }
 
 /* janela */
@@ -199,6 +199,12 @@ td strong { font-weight: 500; }
 .maisfoto { position: relative; place-items: center; border: 1px dashed var(--tracejado); background: none; font-size: 1.75rem; font-weight: 400; cursor: pointer; }
 .maisfoto:hover { border-color: var(--marca); color: var(--marca); }
 .maisfoto:focus-within { outline: 2px solid var(--marca); outline-offset: 2px; }
+
+/* leitura de nota */
+.itens-nota > li { display: grid; gap: .625rem; padding: 1rem 0; border-top: 1px solid var(--linha); } .itens-nota > li:first-child { border-top: 0; padding-top: 0; }
+.itens-nota h3 { overflow-wrap: anywhere; } .itens-nota .pulado { opacity: .6; }
+.soltar { display: grid; place-items: center; gap: .5rem; padding: 2rem 1.25rem; border: 1px dashed var(--tracejado); border-radius: var(--m); text-align: center; cursor: pointer; }
+.soltar:hover { border-color: var(--marca); } .soltar:focus-within { outline: 2px solid var(--marca); outline-offset: 2px; }
 
 /* linha do tempo */
 .filtros { display: flex; flex-wrap: wrap; gap: .5rem; }
