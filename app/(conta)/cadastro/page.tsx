@@ -3,12 +3,14 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { cadastrar } from '@/acoes/conta'
 import { Formulario } from '@/componentes/formulario'
+import { CADASTRO_FECHADO, cadastroAberto } from '@/lib/cadastro'
 import { usuarioAtual } from '@/lib/sessao'
 
 export const metadata: Metadata = { title: 'Criar conta' }
 
 export default async function Cadastro() {
   if (await usuarioAtual()) redirect('/app')
+  if (!cadastroAberto()) return <><h1>Cadastro fechado</h1><p>{CADASTRO_FECHADO}</p><p>Já tem conta? <Link href="/entrar">Entrar</Link></p></>
   return (
     <>
       <h1>Criar conta</h1>

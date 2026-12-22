@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Icone, type NomeIcone } from '@/componentes/icones'
 import { Alertas, Indicador, Marca, Status } from '@/componentes/pecas'
+import { cadastroAberto } from '@/lib/cadastro'
 import { usuarioAtual } from '@/lib/sessao'
 
 const PARTES: [NomeIcone, string, string][] = [
@@ -15,6 +16,7 @@ const PARTES: [NomeIcone, string, string][] = [
 
 export default async function Inicio() {
   if (await usuarioAtual()) redirect('/app')
+  const aberto = cadastroAberto()
   return (
     <div className="site">
       <header><Marca /><Link className="botao discreto" href="/entrar">Entrar</Link></header>
@@ -23,7 +25,7 @@ export default async function Inicio() {
           <div>
             <h1>A obra atrasou? Saiba antes.</h1>
             <p>Diário, material e dinheiro em um lugar só. Veja o problema enquanto ainda dá para corrigir.</p>
-            <Link className="botao" href="/cadastro">Criar conta</Link>
+            <Link className="botao" href={aberto ? '/cadastro' : '/entrar'}>{aberto ? 'Criar conta' : 'Entrar'}</Link>
           </div>
           <figure aria-label="Exemplo de painel de uma obra fictícia">
             <div className="indicadores menor">
@@ -40,10 +42,10 @@ export default async function Inicio() {
           </figure>
         </section>
         <ul className="modulos">{PARTES.map(([i, t, d]) => <li key={t} className="folha"><span className="t-marca"><Icone nome={i} tamanho={24} /></span><h2>{t}</h2><p>{d}</p></li>)}</ul>
-        <section className="fecho">
+        {aberto && <section className="fecho">
           <div><h2>Comece com uma obra de exemplo</h2><p>Ao criar a conta, você pode abrir uma obra já preenchida e ver tudo funcionando antes de cadastrar a sua.</p></div>
           <Link className="botao" href="/cadastro">Criar conta</Link>
-        </section>
+        </section>}
       </main>
     </div>
   )

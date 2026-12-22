@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { editarObra } from '@/acoes/obras'
-import { linkDeSenha } from '@/acoes/conta'
+import { cadastrar, linkDeSenha } from '@/acoes/conta'
 import { comEmpresa, sistema } from '@/lib/banco'
 
 const sessao = vi.hoisted(() => ({ u: null as unknown }))
@@ -32,4 +32,18 @@ it('mover etapas para data impossível é recusado e não grava nada', async () 
 it('administrador não gera link de senha para si mesmo (sessão roubada viraria conta roubada)', async () => {
   const u = await admin('proprio@teste.com')
   expect((await linkDeSenha(null, form({ usuario_id: u.id })))?.erro).toMatch(/própria senha/)
+})
+
+it('em produção o cadastro só abre com CADASTRO_ABERTO=sim, mesmo chamando a ação direto', async () => {
+  const novo = { empresa: 'Intrusa', nome: 'x', email: 'intrusa@teste.com', senha: 'laje batida na terca' }
+  vi.stubEnv('NODE_ENV', 'production')
+  try {
+    for (const valor of ['', 'nao', 'true', 'SIM ']) {
+      vi.stubEnv('CADASTRO_ABERTO', valor)
+      expect((await cadastrar(null, form(novo)))?.erro, valor).toMatch(/cadastro está fechado/)
+    }
+    vi.stubEnv('CADASTRO_ABERTO', 'sim')
+    expect((await cadastrar(null, form({ ...novo, senha: '123' })))?.erro).not.toMatch(/fechado/)
+  } finally { vi.unstubAllEnvs() }
+  expect(await sistema((q) => q(`select 1 from empresas where nome = 'Intrusa'`))).toEqual([])
 })

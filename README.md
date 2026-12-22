@@ -26,7 +26,8 @@ Para ligar o assistente, copie `.env.example` para `.env.local` e preencha `ANTH
 
 1. Crie um Postgres (Supabase, Neon ou outro) e rode `DATABASE_URL=... npm run migrar`.
 2. Na hospedagem (Vercel, por exemplo), configure `DATABASE_URL`, `ANTHROPIC_API_KEY` e `APP_URL`. Fora da Vercel, defina também `CABECALHO_IP`.
-3. Publique. É obrigatório usar HTTPS: o login não funciona sem ele.
+3. O cadastro de empresa nova começa fechado. Para abrir, defina `CADASTRO_ABERTO=sim` e publique de novo. Com o banco vazio, abra para criar a primeira conta, feche depois e confira se não entrou empresa estranha. Endereços de versões antigas guardam a configuração da época: mantenha a proteção de deploy da Vercel ligada.
+4. Publique. É obrigatório usar HTTPS: o login não funciona sem ele.
 
 A cada versão com migração nova, rode `npm run migrar` antes de publicar.
 

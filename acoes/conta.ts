@@ -3,6 +3,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { sistema } from '@/lib/banco'
+import { CADASTRO_FECHADO, cadastroAberto } from '@/lib/cadastro'
 import { CONVITE_VALIDO } from '@/lib/convites'
 import { gravarSenha } from '@/lib/credencial'
 import { conferirSenha, FilaCheia, gerarHash, hashToken, novoToken, problemaNaSenha } from '@/lib/senha'
@@ -55,6 +56,7 @@ export async function entrar(_: Estado, fd: FormData): Promise<Estado> {
 }
 
 export async function cadastrar(_: Estado, fd: FormData): Promise<Estado> {
+  if (!cadastroAberto()) return { erro: CADASTRO_FECHADO }
   const { d, erro } = ler(z.object({ empresa: texto('o nome da empresa'), nome: texto('seu nome'), email, senha: senhaDigitada }), fd)
   if (!d) return { erro }
   const fraca = problemaNaSenha(d.senha, d.email)

@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { entrar } from '@/acoes/conta'
 import { Formulario } from '@/componentes/formulario'
+import { cadastroAberto } from '@/lib/cadastro'
 import { usuarioAtual } from '@/lib/sessao'
 
 export const metadata: Metadata = { title: 'Entrar' }
@@ -17,7 +18,7 @@ export default async function Entrar() {
           <label>Senha<input name="senha" type="password" autoComplete="current-password" required /></label>
         </Formulario>
       <details><summary>Esqueci a senha</summary><p className="suave">Peça a quem administra a conta da empresa um link para criar outra. Ele sai em Equipe, em “Mudar acesso”.</p></details>
-      <p>Primeira vez aqui? <Link href="/cadastro">Criar conta</Link></p>
+      {cadastroAberto() && <p>Primeira vez aqui? <Link href="/cadastro">Criar conta</Link></p>}
       <p className="rodape">Cada empresa vê só os próprios dados. O acesso de campo não mostra valores.</p>
     </>
   )
