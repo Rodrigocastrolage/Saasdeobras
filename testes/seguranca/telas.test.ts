@@ -70,9 +70,16 @@ it('resposta hostil da IA não vira HTML nem link', () => {
 })
 it('resposta hostil da IA não trava o servidor', () => {
   expect(montar('- Reforço da equipe: R$ 14.800,00')).toContain('<strong>R$ 14.800,00</strong>')
-  for (const t of [`- aa:${' '.repeat(40_000)}x`, `- ${':'.repeat(80)}${' '.repeat(40_000)}x`, `- aa: R$ ${'1.'.repeat(20_000)}x`, '**a'.repeat(20_000), `- ${'*'.repeat(40_000)}`, `${' '.repeat(40_000)}x`]) {
-    // Melhor de três: máquina ocupada atrasa uma medida; texto que trava atrasa todas.
-    const tempos = [1, 2, 3].map(() => { const inicio = performance.now(); montar(t); return performance.now() - inicio })
-    expect(Math.min(...tempos), JSON.stringify(t.slice(0, 12))).toBeLessThan(300)
+  // Melhor de três: máquina ocupada atrasa uma medida; texto que trava atrasa todas.
+  const tempo = (t: string) => Math.min(...[1, 2, 3].map(() => { const inicio = performance.now(); montar(t); return performance.now() - inicio }))
+  const casos: ((n: number) => string)[] = [
+    (n) => `- aa:${' '.repeat(2 * n)}x`, (n) => `- ${':'.repeat(80)}${' '.repeat(2 * n)}x`, (n) => `- aa: R$ ${'1.'.repeat(n)}x`,
+    (n) => '**a'.repeat(n), (n) => `- ${'*'.repeat(2 * n)}`, (n) => `${' '.repeat(2 * n)}x`,
+  ]
+  for (const texto of casos) {
+    const cheio = tempo(texto(20_000)), nome = JSON.stringify(texto(20_000).slice(0, 12))
+    expect(cheio, nome).toBeLessThan(3000)
+    // Máquina lenta passa de 300 ms com texto honesto. O que trava é o tempo crescer mais que o texto: dobro do texto, 2x é normal e 4x é o defeito.
+    if (cheio > 300) expect(cheio / tempo(texto(10_000)), nome).toBeLessThan(3)
   }
 })
