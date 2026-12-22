@@ -52,12 +52,15 @@ svg { flex: none; }
 .linkbotao { min-height: 32px; padding: 0; border: 0; background: none; color: var(--tinta2); font: 500 .75rem var(--texto); text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
 .linkbotao:hover { color: var(--tinta); }
 .linkbotao.apagar:hover { color: var(--ruim); }
-label { display: grid; gap: .375rem; font-size: .75rem; line-height: 1rem; font-weight: 500; color: var(--tinta2); }
+label { display: grid; grid-template-columns: minmax(0, 1fr); gap: .375rem; font-size: .75rem; line-height: 1rem; font-weight: 500; color: var(--tinta2); }
 label small { font-size: inherit; font-weight: 400; }
 input, select, textarea { width: 100%; min-width: 0; min-height: 42px; padding: .6rem .75rem; border: 1px solid var(--linha); border-radius: var(--p); background: var(--folha); color: var(--tinta); font: 400 .875rem/1.25rem var(--texto); }
 input::placeholder, textarea::placeholder { color: var(--tinta2); opacity: .85; }
 input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--marca); outline-offset: 1px; border-radius: var(--p); }
 textarea { min-height: 88px; resize: vertical; }
+/* O iPhone dá à data largura, altura e alinhamento próprios: sem isto ela passa por cima do campo ao lado. */
+input[type=date] { -webkit-appearance: none; appearance: none; display: block; max-width: 100%; height: 42px; text-align: left; }
+input[type=date]::-webkit-date-and-time-value { margin: 0; min-height: 1.25rem; text-align: left; }
 input[type=checkbox] { width: 18px; min-height: 18px; height: 18px; accent-color: var(--marca); }
 .caixa { display: flex; align-items: center; gap: .5rem; font-size: .8125rem; font-weight: 400; color: var(--tinta); }
 .campos { display: grid; gap: .9rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); align-items: end; }
@@ -290,7 +293,7 @@ td strong { font-weight: 500; }
 .fecho h2 { font-size: 1.75rem; line-height: 2.1rem; } .fecho p { margin-top: .5rem; color: #9aa3b2; max-width: 52ch; }
 
 @media (max-width: 860px) {
-  input, select, textarea { font-size: 1rem; min-height: 46px; } /* abaixo de 16px o iPhone dá zoom sozinho */
+  input, select, textarea { font-size: 1rem; min-height: 46px; } input[type=date] { height: 46px; } /* abaixo de 16px o iPhone dá zoom sozinho */
   .botao { min-height: 44px; } .linkbotao { min-height: 40px; } .sugestoes button { min-height: 40px; }
   .casca { display: block; }
   .lateral { display: none; }
