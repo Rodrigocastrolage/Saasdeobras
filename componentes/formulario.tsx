@@ -1,0 +1,56 @@
+'use client'
+import { startTransition, useActionState, useEffect, useRef, useState } from 'react'
+import type { Estado } from '@/lib/acao'
+
+type Acao = (s: Estado, fd: FormData) => Promise<Estado>
+
+/** Formulário ligado a uma Server Action: mostra erro sem apagar o que a pessoa digitou. */
+export function Formulario({ acao, botao, children, limpar = false, tipo = '', className = 'formulario' }: {
+  acao: Acao; botao: string; children?: React.ReactNode; limpar?: boolean; tipo?: string; className?: string
+}) {
+  const [estado, enviar, pendente] = useActionState(acao, null)
+  const form = useRef<HTMLFormElement>(null)
+  useEffect(() => { if (estado?.ok && limpar) form.current?.reset() }, [estado, limpar])
+  return (
+    <form ref={form} action={enviar} className={className} onSubmit={(e) => {
+      e.preventDefault()
+      const fd = new FormData(e.currentTarget)
+      startTransition(() => enviar(fd))
+    }}>
+      {children}
+      <div className="acoes"><button className={`botao ${tipo}`} disabled={pendente}>{pendente ? 'Aguarde…' : botao}</button></div>
+      <div role="status" aria-live="polite">
+        {estado?.erro && <p className="aviso erro">{estado.erro}</p>}
+        {estado?.ok && <p className="aviso ok">{estado.ok}</p>}
+      </div>
+      {estado?.link && <LinkCopiavel caminho={estado.link} />}
+    </form>
+  )
+}
+
+function LinkCopiavel({ caminho }: { caminho: string }) {
+  const [copiado, setCopiado] = useState(false)
+  const url = `${window.location.origin}${caminho}`
+  return (
+    <div className="pergunta">
+      <label>Link<input readOnly value={url} onFocus={(e) => e.target.select()} /></label>
+      <button type="button" className="botao discreto" onClick={() => navigator.clipboard.writeText(url).then(() => setCopiado(true))}>{copiado ? 'Copiado' : 'Copiar'}</button>
+    </div>
+  )
+}
+
+/** Ação de um clique que pede confirmação (excluir, cancelar). */
+export function BotaoConfirmar({ acao, campos, texto, pergunta }: { acao: Acao; campos: Record<string, string>; texto: string; pergunta: string }) {
+  const [estado, enviar, pendente] = useActionState(acao, null)
+  return (
+    <>
+      <button type="button" className="linkbotao" disabled={pendente} onClick={() => {
+        if (!window.confirm(pergunta)) return
+        const fd = new FormData()
+        for (const [k, v] of Object.entries(campos)) fd.set(k, v)
+        startTransition(() => enviar(fd))
+      }}>{pendente ? 'Aguarde…' : texto}</button>
+      {estado?.erro && <span role="alert" className="aviso erro">{estado.erro}</span>}
+    </>
+  )
+}

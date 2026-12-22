@@ -1,0 +1,24 @@
+import { headers } from 'next/headers'
+import { sistema } from '@/lib/banco'
+
+/** Conta uma tentativa. Devolve false quando passou do máximo dentro da janela. */
+export async function dentroDoLimite(chave: string, maximo: number, janelaSegundos: number) {
+  const [l] = await sistema((q) =>
+    q<{ contagem: number }>(
+      `insert into limites as l (chave, contagem) values ($1, 1)
+       on conflict (chave) do update set
+         contagem = case when l.inicio < now() - make_interval(secs => $2) then 1 else l.contagem + 1 end,
+         inicio   = case when l.inicio < now() - make_interval(secs => $2) then now() else l.inicio end
+       returning contagem`,
+      [chave, janelaSegundos],
+    ))
+  return l.contagem <= maximo
+}
+
+export const zerarLimite = (chave: string) => sistema((q) => q('delete from limites where chave = $1', [chave]))
+
+/** Só confia no cabeçalho que o seu proxy sobrescreve; sem ele, todos caem no mesmo balde. */
+export async function ipCliente() {
+  const nome = process.env.CABECALHO_IP || (process.env.VERCEL ? 'x-real-ip' : '')
+  return (nome && (await headers()).get(nome)?.split(',')[0].trim()) || 'sem-ip'
+}

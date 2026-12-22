@@ -1,0 +1,35 @@
+# Obra Certa
+
+SaaS de gestão de obras: diário, material, dinheiro, previsão de entrega, dicas de economia e assistente com IA. Next.js (App Router) + Postgres. Código, banco e textos em português.
+
+## Comandos
+- `npm run dev`: sobe com banco embutido em `.dados/`, sem configurar nada
+- `npm test`: tudo; `npm run seguranca`: testes de segurança + dependências; `npm run tipos`: tipos
+- Testar no Postgres real: `TESTE_DATABASE_URL=... npm test` (use um banco descartável)
+
+## Onde fica
+- `banco/*.sql`: migrações. Nunca edite uma já aplicada, crie a próxima (`002_...sql`)
+- `lib/banco.ts`: `comEmpresa(u, fn)` (normal, isolado por RLS) e `sistema(fn)` (irrestrito, só contas)
+- `lib/acao.ts`: `executar()`, porta única das ações: sessão → permissão → validação → transação
+- `lib/previsao.ts`, `lib/calculadora.ts`: contas puras, sem banco. `lib/ia.ts`: instruções e ferramentas do chat
+- `acoes/`: Server Actions. `app/`: páginas. `componentes/`: peças
+
+## Regras que não se negociam
+1. Tabela nova: `empresa_id not null default app_empresa()`, RLS ligada com política, FK composta com `empresa_id`, e entrada na lista de `testes/seguranca/isolamento.test.ts`.
+2. Toda ação de negócio usa `executar()`; toda rota `/api` confere sessão, e POST confere `mesmaOrigem`.
+3. Quem tem perfil `campo` nunca recebe valor em dinheiro: nem na tela, nem em prop de componente cliente, nem pela IA.
+4. Dinheiro é inteiro em centavos. Data é texto `AAAA-MM-DD`. Número digitado passa por `lerNumero`.
+5. Ferramentas da IA só leem. Resposta da IA é exibida como texto, nunca como HTML.
+6. Segredo só em variável de ambiente do servidor.
+
+## Equipe de agentes (`.claude/agents/`)
+| Agente | Cuida de |
+|---|---|
+| `seguranca` | Revisa TODA mudança, faz pentest local, mantém `testes/seguranca/` |
+| `backend` | Banco, ações, rotas, permissões |
+| `interface` | Telas, celular, acessibilidade, textos |
+| `engenharia-obra` | Contas de prazo, custo e material; dicas de economia |
+| `ia` | Assistente: instruções, ferramentas, custo |
+| `qualidade` | Testes, regressão, conferência no navegador |
+
+Fluxo: quem é dono da área faz a mudança → `qualidade` confere → **`seguranca` revisa antes do commit, sempre**, mesmo em mudança pequena. Achado crítico ou alto trava o commit até corrigir. Quem corrige é o dono da área; `seguranca` confere a correção e deixa um teste que falharia sem ela.

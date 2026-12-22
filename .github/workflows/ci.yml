@@ -1,0 +1,33 @@
+name: Conferência
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '17 9 * * 1' # toda segunda: vulnerabilidade nova em dependência antiga
+permissions:
+  contents: read
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: ci }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      BANCO: postgres://postgres:ci@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run tipos
+      - name: Testes no banco embutido
+        run: npm test
+      - name: Testes no Postgres real
+        run: npm run migrar && npm test
+        env: { DATABASE_URL: '${{ env.BANCO }}', TESTE_DATABASE_URL: '${{ env.BANCO }}' }
+      - name: Segurança
+        run: npm run seguranca
+      - run: npm run build

@@ -1,0 +1,45 @@
+# Obra Certa
+
+Sistema para engenheiros e empreiteiras controlarem prazo, material e gasto da obra.
+
+- **Previsão:** data de entrega pelo ritmo real, dias de atraso, custo final projetado
+- **Materiais:** previsto, comprado, usado, perdido, estoque, dias que dura e quanto falta comprar
+- **Dicas de economia** com valor em reais, calculadas dos lançamentos (funcionam sem IA)
+- **Dinheiro**, **diário de obra** com fotos, **cronograma** e **calculadora de material**
+- **Assistente com IA** que consulta os dados da obra
+- **Equipe** com três perfis: administrador, engenheiro e campo (que não vê valores)
+
+## Rodar no computador
+
+Precisa do Node 22 ou mais novo.
+
+```bash
+npm install
+npm run dev
+```
+
+Abra http://localhost:3000, crie uma conta e clique em "Abrir obra de exemplo". O banco fica na pasta `.dados`.
+
+Para ligar o assistente, copie `.env.example` para `.env.local` e preencha `ANTHROPIC_API_KEY` com uma chave de https://platform.claude.com.
+
+## Colocar no ar
+
+1. Crie um Postgres (Supabase, Neon ou outro) e rode `DATABASE_URL=... npm run migrar`.
+2. Na hospedagem (Vercel, por exemplo), configure `DATABASE_URL`, `ANTHROPIC_API_KEY` e `APP_URL`. Fora da Vercel, defina também `CABECALHO_IP`.
+3. Publique. É obrigatório usar HTTPS: o login não funciona sem ele.
+
+A cada versão com migração nova, rode `npm run migrar` antes de publicar.
+
+Dono sem acesso: `DATABASE_URL=... APP_URL=... npm run redefinir-senha -- email@empresa.com` gera um link de uma hora.
+
+## Segurança
+
+Senha com scrypt, sessão guardada só como hash, limite de tentativas, CSP com nonce, conferência de origem, registro de acessos e isolamento entre empresas feito pelo próprio banco (RLS). `npm run seguranca` roda os testes; o CI repete a cada envio e toda segunda-feira.
+
+## Agentes
+
+`.claude/agents/` traz seis agentes para o Claude Code. O `seguranca` revisa toda mudança antes do commit. Regras e divisão em [CLAUDE.md](CLAUDE.md).
+
+## Ainda não tem
+
+Cobrança e planos, envio de e-mail (convite e troca de senha saem por link para copiar), confirmação de e-mail no cadastro e exportação do diário em PDF.
