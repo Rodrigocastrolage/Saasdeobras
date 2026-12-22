@@ -1,7 +1,9 @@
 'use client'
 import Link from 'next/link'
-import { startTransition, useActionState, useState } from 'react'
+import { startTransition, useState } from 'react'
 import { lancarNota } from '@/acoes/obras'
+import { useAcao } from '@/componentes/acao'
+import { Atualizar } from '@/componentes/atualizar'
 import { dinheiro, lerNumero, quantidade } from '@/lib/formato'
 import { reduzirFoto } from '@/lib/imagem'
 import { converter, unidadePadrao, type ItemLido, type MaterialDaObra, type NotaParaConferir } from '@/lib/nota'
@@ -54,7 +56,7 @@ export function LerNota({ obraId, materiais, hoje, foto }: { obraId: string; mat
 }
 
 function Conferir({ obraId, nota, materiais, hoje, outra }: { obraId: string; nota: NotaParaConferir; materiais: MaterialDaObra[]; hoje: string; outra: () => void }) {
-  const [estado, enviar, pendente] = useActionState(lancarNota, null)
+  const [estado, enviar, pendente] = useAcao(lancarNota)
   const [linhas, setLinhas] = useState<Linha[]>(() => nota.itens.map((lido, i) => {
     const base: Linha = { lido, material: '', quantidade: '', total: lido.total_centavos ? (lido.total_centavos / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '', nome: lido.descricao.slice(0, 120), unidade: unidadePadrao(lido.unidade), sugerido: false }
     const s = nota.sugestoes[i]
@@ -124,7 +126,7 @@ function Conferir({ obraId, nota, materiais, hoje, outra }: { obraId: string; no
         <p className="linha"><span>Total a lançar</span><strong className="mono">{dinheiro(soma)}</strong></p>
         {nota.total_centavos !== null && <p className="linha suave"><span>Total da nota</span><span className="mono">{dinheiro(nota.total_centavos)}</span></p>}
         <div className="acoes"><button className="botao" disabled={pendente || !valendo.length}>{pendente ? 'Aguarde…' : 'Confirmar e lançar'}</button><button type="button" className="botao discreto" disabled={pendente} onClick={outra}>Cancelar</button></div>
-        <div role="status" aria-live="polite">{estado?.erro && <p className="aviso erro">{estado.erro}</p>}</div>
+        <div role="status" aria-live="polite">{estado?.erro && <p className="aviso erro">{estado.erro}</p>}{estado?.atualizar && <Atualizar />}</div>
       </section>
     </form>
   )

@@ -1,14 +1,13 @@
 'use client'
-import { startTransition, useActionState, useEffect, useRef, useState } from 'react'
-import type { Estado } from '@/lib/acao'
-
-type Acao = (s: Estado, fd: FormData) => Promise<Estado>
+import { startTransition, useEffect, useRef, useState } from 'react'
+import { useAcao, type Acao } from '@/componentes/acao'
+import { Atualizar } from '@/componentes/atualizar'
 
 /** Formulário ligado a uma Server Action: mostra erro sem apagar o que a pessoa digitou. */
 export function Formulario({ acao, botao, children, limpar = false, tipo = '' }: {
   acao: Acao; botao: string; children?: React.ReactNode; limpar?: boolean; tipo?: string
 }) {
-  const [estado, enviar, pendente] = useActionState(acao, null)
+  const [estado, enviar, pendente] = useAcao(acao)
   const form = useRef<HTMLFormElement>(null)
   useEffect(() => { if (estado?.ok && limpar) form.current?.reset() }, [estado, limpar])
   return (
@@ -21,6 +20,7 @@ export function Formulario({ acao, botao, children, limpar = false, tipo = '' }:
       <div className="acoes"><button className={`botao ${tipo}`} disabled={pendente}>{pendente ? 'Aguarde…' : botao}</button></div>
       <div role="status" aria-live="polite">
         {estado?.erro && <p className="aviso erro">{estado.erro}</p>}
+        {estado?.atualizar && <Atualizar />}
         {estado?.ok && <p className="aviso ok">{estado.ok}</p>}
         {estado?.alerta && <p className="aviso atencao">{estado.alerta}</p>}
       </div>
@@ -42,7 +42,7 @@ function LinkCopiavel({ caminho }: { caminho: string }) {
 
 /** Ação de um clique que pede confirmação (excluir, cancelar). */
 export function BotaoConfirmar({ acao, campos, texto, pergunta }: { acao: Acao; campos: Record<string, string>; texto: string; pergunta: string }) {
-  const [estado, enviar, pendente] = useActionState(acao, null)
+  const [estado, enviar, pendente] = useAcao(acao)
   return (
     <>
       <button type="button" className="linkbotao apagar" disabled={pendente} onClick={() => {
@@ -52,6 +52,7 @@ export function BotaoConfirmar({ acao, campos, texto, pergunta }: { acao: Acao; 
         startTransition(() => enviar(fd))
       }}>{pendente ? 'Aguarde…' : texto}</button>
       {estado?.erro && <span role="alert" className="aviso erro">{estado.erro}</span>}
+      {estado?.atualizar && <Atualizar />}
     </>
   )
 }
