@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { conexao } from '@/banco/conexao.mjs'
 import { migrar } from '@/banco/migrar.mjs'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -14,7 +15,7 @@ async function motorPostgres(url: string): Promise<Motor> {
   pg.types.setTypeParser(DATE, (v) => v)
   pg.types.setTypeParser(INT8, Number)
   pg.types.setTypeParser(NUMERIC, Number)
-  const pool = new pg.Pool({ connectionString: url, max: Number(process.env.DATABASE_POOL ?? 5) })
+  const pool = new pg.Pool({ ...conexao(url), max: Number(process.env.DATABASE_POOL ?? 5) })
   pool.on('error', (e) => console.error('[banco] conexão ociosa caiu:', e.message))
   return {
     async tx(fn) {

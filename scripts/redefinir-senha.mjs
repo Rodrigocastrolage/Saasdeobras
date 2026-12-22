@@ -2,13 +2,14 @@
 // Uso: DATABASE_URL=... node scripts/redefinir-senha.mjs email@empresa.com
 import { createHash, randomBytes } from 'node:crypto'
 import pg from 'pg'
+import { conexao } from '../banco/conexao.mjs'
 
 const email = process.argv[2]?.trim().toLowerCase()
 if (!email || !process.env.DATABASE_URL) {
   console.error('Uso: DATABASE_URL=... node scripts/redefinir-senha.mjs email@empresa.com')
   process.exit(1)
 }
-const c = new pg.Client({ connectionString: process.env.DATABASE_URL })
+const c = new pg.Client(conexao(process.env.DATABASE_URL))
 await c.connect()
 try {
   const token = randomBytes(32).toString('base64url')

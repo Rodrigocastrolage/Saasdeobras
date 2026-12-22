@@ -34,7 +34,7 @@ Dono sem acesso: `DATABASE_URL=... APP_URL=... npm run redefinir-senha -- email@
 
 ## Segurança
 
-Senha com scrypt, sessão guardada só como hash, limite de tentativas, CSP com nonce, conferência de origem, registro de acessos e isolamento entre empresas feito pelo próprio banco (RLS). `npm run seguranca` roda os testes; o CI repete a cada envio e toda segunda-feira.
+Conexão com banco de fora sempre criptografada e com certificado conferido, senha com scrypt, sessão guardada só como hash, limite de tentativas, CSP com nonce, conferência de origem, registro de acessos e isolamento entre empresas feito pelo próprio banco (RLS). `npm run seguranca` roda os testes; o CI repete a cada envio e toda segunda-feira.
 
 ## Agentes
 
