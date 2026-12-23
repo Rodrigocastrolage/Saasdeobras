@@ -1,6 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
+import { useEffect, useRef } from 'react'
 import { Icone, type NomeIcone } from './icones'
 
 type Item = { href: string; nome: string; icone: NomeIcone; curto?: string }
@@ -8,7 +9,13 @@ const UUID = /^[0-9a-f-]{36}$/
 
 /** Dentro de uma obra o menu é o dela; Calculadora e Assistente guardam a obra em ?obra= para não perder o lugar. */
 export function Navegacao({ lugar, financeiro, edita, equipe }: { lugar: 'lateral' | 'inferior'; financeiro: boolean; edita: boolean; equipe: boolean }) {
-  const caminho = usePathname(), busca = useSearchParams()
+  const caminho = usePathname(), busca = useSearchParams(), barra = useRef<HTMLElement>(null)
+  // Tocar fora fecha o "Mais".
+  useEffect(() => {
+    const fora = (e: PointerEvent) => { const d = barra.current?.querySelector('details[open]'); if (d && !d.contains(e.target as Node)) d.removeAttribute('open') }
+    document.addEventListener('pointerdown', fora)
+    return () => document.removeEventListener('pointerdown', fora)
+  }, [])
   const daUrl = caminho.match(/^\/app\/obras\/([^/]+)/)?.[1] ?? busca.get('obra') ?? ''
   const obra = UUID.test(daUrl) ? daUrl : null
   const b = `/app/obras/${obra}`, q = obra ? `?obra=${obra}` : ''
@@ -42,7 +49,7 @@ export function Navegacao({ lugar, financeiro, edita, equipe }: { lugar: 'latera
     <nav className="menu" aria-label="Principal">{cima.map((i) => link(i))}{baixo.length > 0 && <hr />}{baixo.map((i) => link(i))}</nav>
   )
   return (
-    <nav className="barra-inferior" aria-label="Principal">
+    <nav className="barra-inferior" ref={barra} aria-label="Principal">
       {celular.map((i) => link(i, true))}
       {resto.length > 0 && <details key={caminho} className={resto.some(ativo) ? 'ativa' : ''}>
         <summary><Icone nome="mais" tamanho={22} />Mais</summary><div className="menu">{resto.map((i) => link(i))}</div>

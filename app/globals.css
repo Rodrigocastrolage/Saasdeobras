@@ -327,9 +327,10 @@ a.numero { gap: .25rem; } .numero > span:first-child { font-size: .75rem; font-w
 @media (max-width: 860px) {
   input, select, textarea { font-size: 1rem; min-height: 46px; } input[type=date] { height: 46px; } /* abaixo de 16px o iPhone dá zoom sozinho */
   .escolha span { min-height: 44px; } .botao { min-height: 44px; } .linkbotao { min-height: 40px; } .sugestoes button { min-height: 40px; }
-  .casca { display: block; }
+  /* Só .conteudo rola; a barra tem lugar próprio embaixo. Nada de position: fixed aqui (ver componentes/rolagem.tsx). */
+  .casca { display: flex; flex-direction: column; height: 100dvh; min-height: 0; overflow: hidden; }
   .lateral { display: none; }
-  .conteudo { padding: 0 1.25rem calc(6rem + env(safe-area-inset-bottom)); gap: .75rem; }
+  .conteudo { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding: 0 1.25rem 1.5rem; gap: .75rem; }
   .cabecalho { margin: 0 -1.25rem .25rem; padding: calc(.875rem + env(safe-area-inset-top)) 1.25rem .875rem; background: var(--folha); border-bottom: 1px solid var(--linha); }
   .cabecalho > div:first-child { flex: 1 0 100%; min-height: 38px; padding-right: 4.5rem; }
   .cabecalho > .acoes > * { flex: 1; white-space: nowrap; } .cabecalho > .acoes { width: 100%; }
@@ -337,7 +338,7 @@ a.numero { gap: .25rem; } .numero > span:first-child { font-size: .75rem; font-w
   .perfil { display: flex; position: absolute; z-index: 2; top: calc(.875rem + env(safe-area-inset-top)); right: 1.25rem; min-height: 38px; align-items: center; text-decoration: none; }
   .perfil .avatar { width: 36px; height: 36px; }
   .perfil .etiqueta { padding: .25rem .625rem; border: 1px solid var(--linha); border-radius: 999px; font-size: .6875rem; font-weight: 600; color: var(--tinta2); }
-  .barra-inferior { position: fixed; z-index: 5; inset: auto 0 0; display: flex; background: var(--folha); border-top: 1px solid var(--linha); padding: .375rem .5rem calc(.375rem + env(safe-area-inset-bottom)); }
+  .barra-inferior { position: relative; z-index: 5; flex: none; display: flex; background: var(--folha); border-top: 1px solid var(--linha); padding: .375rem .5rem calc(.375rem + env(safe-area-inset-bottom)); }
   .barra-inferior > a, .barra-inferior summary { flex: 1; min-width: 0; min-height: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .2rem; color: var(--tinta2); font-size: .6875rem; line-height: 1rem; text-decoration: none; cursor: pointer; list-style: none; }
   .barra-inferior summary::-webkit-details-marker { display: none; }
   .barra-inferior [aria-current], .barra-inferior details.ativa > summary { color: var(--marca); font-weight: 600; }
@@ -375,3 +376,6 @@ a.numero { gap: .25rem; } .numero > span:first-child { font-size: .75rem; font-w
   .entrada aside h2, .entrada aside .modulos-nomes { display: none; }
   .entrada > main { place-items: start center; padding: 2rem 1.75rem; background: var(--fundo); border-radius: 24px 24px 0 0; }
 }
+
+/* No papel vale a regra de celular (A4 é estreito), mas ali a página inteira precisa sair. */
+@media print { .casca { display: block; height: auto; overflow: visible; } .conteudo { overflow: visible; } .barra-inferior, .lateral { display: none; } }

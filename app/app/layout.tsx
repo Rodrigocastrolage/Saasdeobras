@@ -3,6 +3,7 @@ import { sair } from '@/acoes/conta'
 import { Sair } from '@/componentes/avisos'
 import { Fila } from '@/componentes/fila'
 import { Navegacao } from '@/componentes/navegacao'
+import { Rolagem } from '@/componentes/rolagem'
 import { Marca } from '@/componentes/pecas'
 import { comEmpresa } from '@/lib/banco'
 import { listarObras } from '@/lib/obra'
@@ -26,8 +27,7 @@ export default async function Casca({ children }: { children: React.ReactNode })
           <Sair acao={sair} className="linkbotao" />
         </div>
       </div>
-      <Link className="perfil" href="/app/conta" aria-label="Conta">{u.papel === 'campo' ? <span className="etiqueta">Campo</span> : <span className="avatar">{iniciais}</span>}</Link>
-      <main className="conteudo"><Fila usuario={u.id} obras={obras} />{children}</main>
+      <Rolagem><Link className="perfil" href="/app/conta" aria-label="Conta">{u.papel === 'campo' ? <span className="etiqueta">Campo</span> : <span className="avatar">{iniciais}</span>}</Link><Fila usuario={u.id} obras={obras} />{children}</Rolagem>
       <Navegacao lugar="inferior" {...acesso} />
     </div>
   )
