@@ -1,5 +1,5 @@
 import { createECDH } from 'node:crypto'
-import webpush from 'web-push'
+import { sendNotification } from 'web-push'
 import type { Usuario } from '@/lib/permissoes'
 import { pode } from '@/lib/permissoes'
 import { avisosDaObra, contasAbertas } from '@/lib/avisos'
@@ -37,13 +37,13 @@ export async function enviarPush(inscricoes: Inscricao[], m: Mensagem) {
   if (!k) return false
   const r = await Promise.all(inscricoes.filter((i) => enderecoDePush(i.endereco)).map(async (i) => {
     try {
-      await webpush.sendNotification({ endpoint: i.endereco, keys: { p256dh: i.p256dh, auth: i.auth } }, JSON.stringify(m),
+      await sendNotification({ endpoint: i.endereco, keys: { p256dh: i.p256dh, auth: i.auth } }, JSON.stringify(m),
         { vapidDetails: { subject: process.env.APP_URL?.startsWith('https://') ? new URL(process.env.APP_URL).origin : 'https://example.com', publicKey: k.publica, privateKey: k.privada }, TTL: 86_400, timeout: 8000 })
       return true
     } catch (e) {
       const status = (e as { statusCode?: number }).statusCode
       if (status === 404 || status === 410) await sistema((q) => q('delete from inscricoes_push where id = $1', [i.id]))
-      else console.error('[avisos] envio falhou', status ?? (e as { code?: string }).code ?? 'erro') // o endereço é secreto: não vai para o registro
+      console.error('[avisos] envio falhou', status ?? (e as { code?: string }).code ?? (e as Error).name) // o endereço é secreto: não vai para o registro
       return false
     }
   }))

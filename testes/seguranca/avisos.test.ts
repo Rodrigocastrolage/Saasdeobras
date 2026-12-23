@@ -17,7 +17,7 @@ vi.mock('@/lib/sessao', async (original) => ({ ...(await original<object>()), us
 vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => undefined, set: () => {} }) }))
 vi.mock('next/navigation', () => ({ redirect: (para: string) => { throw new Error(`ir:${para}`) } }))
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }))
-vi.mock('web-push', () => ({ default: { sendNotification: rede.enviar } }))
+vi.mock('web-push', () => ({ sendNotification: rede.enviar }))
 
 const aparelho = (n: string) => { const e = createECDH('prime256v1'); e.generateKeys(); return { endpoint: `https://fcm.googleapis.com/fcm/send/${n}`, keys: { p256dh: e.getPublicKey().toString('base64url'), auth: randomBytes(16).toString('base64url') } } }
 const pedir = (f: typeof POST, corpo: unknown, origem = 'https://app.com') => f(new Request('https://app.com/api/avisos', { method: 'POST', body: JSON.stringify(corpo), headers: { origin: origem, host: 'app.com' } }))
@@ -65,7 +65,13 @@ it('inscrição: exige sessão e origem, muda de dono com o aparelho e só o don
   expect((await pedir(POST, x, 'https://mau.com')).status).toBe(403)
   expect((await pedir(POST, x)).status).toBe(200)
   expect((await pedir(POST, x)).status).toBe(200)
-  expect(rede.enviar).toHaveBeenCalledTimes(1) // renovar não manda boas-vindas de novo
+  rede.enviar.mockRejectedValueOnce(new Error('x'))
+  expect(await (await pedir(POST, aparelho('falha'))).json()).toEqual({ ok: true, teste: false }) // a tela conta que o teste não saiu
+  await pedir(DELETE, { endpoint: 'https://fcm.googleapis.com/fcm/send/falha' })
+  rede.enviar.mockRejectedValueOnce(Object.assign(new Error(), { statusCode: 410 }))
+  expect(await (await pedir(POST, aparelho('morto'))).json()).toEqual({ ok: true, teste: false })
+  expect((await inscritos()).map((i) => i.endereco)).toEqual([x.endpoint]) // aparelho que já não existe sai na hora
+  expect(rede.enviar).toHaveBeenCalledTimes(3) // renovar não manda boas-vindas de novo
   sessao.u = b
   await pedir(DELETE, { endpoint: x.endpoint })
   expect(await inscritos()).toEqual([{ usuario_id: a.id, endereco: x.endpoint }])

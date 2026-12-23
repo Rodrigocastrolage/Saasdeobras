@@ -62,8 +62,10 @@ export function LigarAvisos({ usuario, chave }: { usuario: string; chave: string
       // Inscrição antiga, feita com outra chave, impede a nova.
       const i = await reg.pushManager.subscribe(opcoes).catch(async () => { await (await reg.pushManager.getSubscription())?.unsubscribe(); return reg.pushManager.subscribe(opcoes) })
       const r = await mandar('POST', i)
-      if (!r.ok) return setErro((await r.json().catch(() => null))?.erro ?? 'Não deu para ligar. Tente de novo.')
+      const resposta = await r.json().catch(() => null)
+      if (!r.ok) return setErro(resposta?.erro ?? 'Não deu para ligar. Tente de novo.')
       marca.gravar(`${usuario}|${new Date().toDateString()}`); setS('ligado')
+      if (resposta?.teste === false) setErro('O aparelho foi ligado, mas a mensagem de teste não saiu. Toque em Desligar e ligue de novo; se repetir, avise quem cuida do sistema.')
     } catch { setErro('Não deu para ligar os avisos neste navegador. Confira a internet e tente de novo.') } finally { setIndo(false) }
   }
 

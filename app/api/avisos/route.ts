@@ -32,15 +32,14 @@ export async function POST(req: Request) {
     const [vale] = await q('select 1 from usuarios u where id = $1 and ativo and exists (select 1 from sessoes s where s.usuario_id = u.id)', [u.id])
     if (!vale) return null
     const [ja] = await q('select 1 from inscricoes_push where endereco = $1 and usuario_id = $2 and empresa_id = $3 and p256dh = $4 and auth = $5', [endpoint, u.id, u.empresa_id, keys.p256dh, keys.auth])
-    if (ja) return false
+    if (ja) return ''
     await q('delete from inscricoes_push where endereco = $1', [endpoint])
     await q(`delete from inscricoes_push where id in (select id from inscricoes_push where usuario_id = $1 order by criado_em desc offset ${MAX_APARELHOS - 1})`, [u.id])
-    await q('insert into inscricoes_push (empresa_id, usuario_id, endereco, p256dh, auth) values ($1,$2,$3,$4,$5)', [u.empresa_id, u.id, endpoint, keys.p256dh, keys.auth])
-    return true
+    return (await q<{ id: string }>('insert into inscricoes_push (empresa_id, usuario_id, endereco, p256dh, auth) values ($1,$2,$3,$4,$5) returning id', [u.empresa_id, u.id, endpoint, keys.p256dh, keys.auth]))[0].id
   })
   if (nova === null) return erro('Entre de novo para continuar.', 401)
-  if (nova) await enviarPush([{ id: '', endereco: endpoint, ...keys }], { titulo: 'Avisos ligados', texto: 'É por aqui que o Obra Certa vai chamar quando a obra pedir atenção.', url: '/app', grupo: 'teste' }).catch(() => false)
-  return Response.json({ ok: true })
+  const teste = !nova || await enviarPush([{ id: nova, endereco: endpoint, ...keys }], { titulo: 'Avisos ligados', texto: 'É por aqui que o Obra Certa vai chamar quando a obra pedir atenção.', url: '/app', grupo: 'teste' }).catch(() => false)
+  return Response.json({ ok: true, teste })
 }
 
 export async function DELETE(req: Request) {
