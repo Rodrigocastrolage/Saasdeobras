@@ -9,7 +9,7 @@
   --texto: 'Inter Variable', system-ui, sans-serif; --mono: 'JetBrains Mono Variable', ui-monospace, monospace;
   --p: 6px; --m: 10px; --g: 14px;
 }
-:root[data-tema=escuro] {
+:root[data-tema=escuro], .topo {
   color-scheme: dark;
   --fundo: #0f1115; --folha: #171a21; --recuo: #1f232c; --linha: #2b3040; --tinta: #e6e8ee; --tinta2: #9aa3b2;
   --marca: #5b8dff; --marca-forte: #7ba3ff; --sobre-marca: #0f1115;
@@ -203,6 +203,38 @@ td strong { font-weight: 500; }
 .maisfoto:hover { border-color: var(--marca); color: var(--marca); }
 .maisfoto:focus-within { outline: 2px solid var(--marca); outline-offset: 2px; }
 
+/* mão de obra e cotação */
+.fim { justify-content: flex-end; } .centro-t { text-align: center; } .linkbotao.alto { display: inline-flex; align-items: center; } .lista { display: grid; gap: .375rem; }
+.presencas > li, .cotar > li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .625rem 0; border-top: 1px solid var(--linha); } .presencas > li:first-child, .cotar > li:first-child { border-top: 0; }
+.presencas > li > div, .cotar > li > label { min-width: 0; overflow-wrap: anywhere; } .cotar strong { font-size: .875rem; line-height: 1.25rem; color: var(--tinta); font-weight: 500; } .cotar label { flex: 1; gap: .125rem; }
+.medida { display: flex; align-items: center; gap: .5rem; flex: none; width: 150px; } .medida > span { width: 46px; } .medida:has(> input:only-child) { width: 130px; }
+.escolha { display: flex; flex: none; margin: 0; padding: 0; border: 1px solid var(--linha); border-radius: var(--p); overflow: hidden; }
+.escolha label { position: relative; display: block; cursor: pointer; } .escolha label + label { border-left: 1px solid var(--linha); }
+.escolha input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
+.escolha span { display: grid; place-items: center; min-height: 40px; padding: 0 .7rem; font-size: .8125rem; } .escolha :checked + span { background: var(--marca); color: var(--sobre-marca); font-weight: 600; }
+.escolha :focus-visible + span { outline: 2px solid var(--tinta); outline-offset: -3px; }
+
+/* painel da obra */
+.topo { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 1.25rem 2rem; padding: 1.5rem 1.75rem; border-radius: var(--g); background: #111827; border: 1px solid var(--linha); color: var(--tinta); }
+.anel { display: block; width: 148px; height: 148px; } .anel text { fill: var(--tinta); font: 600 26px var(--texto); font-variant-numeric: tabular-nums; } .anel .menor-t { fill: var(--tinta2); font: 500 11px var(--texto); }
+.topo dl { display: grid; gap: .25rem; } .topo dt { font-size: .75rem; font-weight: 500; color: var(--tinta2); } .topo dd { margin: 0; }
+.topo .grande { font-size: 2.25rem; line-height: 2.5rem; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.topo .lado { display: grid; gap: .875rem; min-width: 190px; padding-left: 2rem; border-left: 1px solid var(--linha); } .topo .lado dd { font-weight: 600; overflow-wrap: anywhere; }
+.pilha { display: grid; gap: 1rem; align-content: start; min-width: 0; }
+.tres { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); align-items: start; }
+.numeros { display: grid; gap: 1rem; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+a.numero { gap: .25rem; } .numero > span:first-child { font-size: .75rem; font-weight: 500; color: var(--tinta2); } .numero > strong { font-size: 1.375rem; line-height: 1.875rem; font-weight: 600; letter-spacing: -.01em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.numero .barra { height: 6px; margin: .25rem 0; }
+.folha > .linha > a { font-size: .75rem; font-weight: 500; }
+.maisavisos details + details { border-top: 1px solid var(--linha); } .maisavisos summary { display: flex; align-items: baseline; gap: .625rem; padding: .625rem; font-size: .8125rem; font-weight: 600; cursor: pointer; list-style: none; } .maisavisos summary::-webkit-details-marker { display: none; } .maisavisos summary::after { content: '+'; margin-left: auto; color: var(--tinta2); font-weight: 400; } .maisavisos [open] summary::after { content: '–'; }
+.maisavisos i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--atencao); } .maisavisos i.urgente { background: var(--ruim); } .maisavisos p { padding: 0 .625rem .75rem 1.75rem; }
+.andamento { display: grid; gap: .75rem; } .andamento li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .3rem 1rem; font-size: .8125rem; } .andamento li > span:first-child { overflow-wrap: anywhere; } .andamento .barra { grid-column: 1 / -1; height: 6px; } .andamento .feita { color: var(--tinta2); }
+.galeria { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .625rem; } .galeria img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--m); background: var(--recuo); }
+.trecho { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* fila do diário e avisos */
+.conteudo > .cabecalho { order: -2; } .fila { order: -1; border-color: var(--atencao); } .passos { display: grid; gap: .25rem; margin-top: .5rem; padding-left: 1.25rem; list-style: decimal; }
+
 /* leitura de nota */
 .itens-nota > li { display: grid; gap: .625rem; padding: 1rem 0; border-top: 1px solid var(--linha); } .itens-nota > li:first-child { border-top: 0; padding-top: 0; }
 .itens-nota h3 { overflow-wrap: anywhere; } .itens-nota .pulado { opacity: .6; }
@@ -294,7 +326,7 @@ td strong { font-weight: 500; }
 
 @media (max-width: 860px) {
   input, select, textarea { font-size: 1rem; min-height: 46px; } input[type=date] { height: 46px; } /* abaixo de 16px o iPhone dá zoom sozinho */
-  .botao { min-height: 44px; } .linkbotao { min-height: 40px; } .sugestoes button { min-height: 40px; }
+  .escolha span { min-height: 44px; } .botao { min-height: 44px; } .linkbotao { min-height: 40px; } .sugestoes button { min-height: 40px; }
   .casca { display: block; }
   .lateral { display: none; }
   .conteudo { padding: 0 1.25rem calc(6rem + env(safe-area-inset-bottom)); gap: .75rem; }
@@ -310,11 +342,15 @@ td strong { font-weight: 500; }
   .barra-inferior summary::-webkit-details-marker { display: none; }
   .barra-inferior [aria-current], .barra-inferior details.ativa > summary { color: var(--marca); font-weight: 600; }
   .barra-inferior details { flex: 1; }
-  .barra-inferior details > div { position: absolute; right: .75rem; bottom: calc(100% + .5rem); width: 220px; padding: .5rem; background: var(--folha); border: 1px solid var(--linha); border-radius: var(--g); box-shadow: 0 8px 30px rgb(15 17 21 / .18); }
+  .barra-inferior details > div { position: absolute; right: .75rem; bottom: calc(100% + .5rem); width: 220px; max-height: calc(100dvh - 7rem - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; padding: .5rem; background: var(--folha); border: 1px solid var(--linha); border-radius: var(--g); box-shadow: 0 8px 30px rgb(15 17 21 / .18); }
   .barra-inferior .menu a { min-height: 46px; }
   .folha { border-radius: 12px; padding: 1rem; } .tabela { padding: 0; }
   .duas, .inverso, .abertura, .entrada { grid-template-columns: minmax(0, 1fr); }
-  .duas { gap: .75rem; }
+  .duas, .pilha, .tres, .numeros { gap: .75rem; }
+  .numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); } .numero > strong { font-size: 1.125rem; line-height: 1.5rem; }
+  .topo { grid-template-columns: auto minmax(0, 1fr); gap: 1.125rem; padding: 1.125rem; } .anel { width: 112px; height: 112px; } .topo .grande { font-size: 1.5rem; line-height: 1.875rem; }
+  .topo .lado { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); min-width: 0; padding: .875rem 0 0; border-left: 0; border-top: 1px solid var(--linha); }
+  .primeiro { order: -1; } .maisavisos summary { min-height: 44px; align-items: center; } .folha > .linha > a { min-height: 40px; display: inline-flex; align-items: center; } .folha > .linha:has(> a) { align-items: center; }
   .indicadores { gap: .75rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .indicadores:not(.menor) > :first-child, .indicadores > :first-child:nth-last-child(odd) { grid-column: 1 / -1; }
   .indicadores .valor { font-size: 1.125rem; line-height: 1.5rem; } .indicadores:not(.menor) > :first-child .valor { font-size: 1.625rem; line-height: 1.875rem; }

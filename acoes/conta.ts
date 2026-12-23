@@ -167,6 +167,7 @@ export async function alterarMembro(_: Estado, fd: FormData): Promise<Estado> {
     if (d.ativo === 'nao' || d.papel !== 'admin') await q('delete from convites where criado_por = $1', [d.usuario_id])
     if (d.ativo === 'nao') {
       await q('delete from sessoes where usuario_id = $1', [d.usuario_id])
+      await q('delete from inscricoes_push where usuario_id = $1', [d.usuario_id])
       await q('delete from convites where usuario_id = $1', [d.usuario_id])
     }
     await auditar(q, u, 'acesso_alterado', `${a.email}: ${d.papel}, ativo: ${d.ativo}`)
@@ -211,6 +212,7 @@ export async function aceitarConvite(_: Estado, fd: FormData): Promise<Estado> {
     if (k.usuario_id) {
       await q('update usuarios set senha_hash = $2 where id = $1 and empresa_id = $3', [k.usuario_id, hash, k.empresa_id])
       await q('delete from sessoes where usuario_id = $1', [k.usuario_id])
+      await q('delete from inscricoes_push where usuario_id = $1', [k.usuario_id]) // aparelho perdido para de receber avisos
       await auditar(q, { id: k.usuario_id, empresa_id: k.empresa_id }, 'senha_redefinida')
       return { uid: k.usuario_id }
     }

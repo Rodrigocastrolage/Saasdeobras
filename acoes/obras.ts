@@ -1,17 +1,12 @@
 'use server'
 import { z } from 'zod'
-import { centavos, dataISO, dataPassada, ErroUsuario, executar, id, marcado, numeroBR, texto, textoOpcional, type Estado } from '@/lib/acao'
+import { centavos, dataISO, dataOpcional, dataPassada, ErroUsuario, executar, id, marcado, numeroBR, texto, textoOpcional, type Estado } from '@/lib/acao'
 import { calcular } from '@/lib/calculadora'
 import { dias, lerNumero, plural } from '@/lib/formato'
 import { chaveDoItem } from '@/lib/nota'
 import { criarObraExemplo } from '@/lib/exemplo'
 import { criarEtapasPadrao, registrarProgresso } from '@/lib/obra'
-import { explicarVariacao, type Compra } from '@/lib/previsao'
-import type { Consulta } from '@/lib/banco'
-
-const existe = async (r: Promise<unknown[]>) => {
-  if (!(await r).length) throw new ErroUsuario('Registro não encontrado. Atualize a página.')
-}
+import { conferirTeto, criarBoleto, existe, obraDoMaterial, registrarCompra } from '@/lib/compras'
 
 // ---------- Obra ----------
 const dadosObra = z.object({
@@ -75,6 +70,7 @@ const etapaOk = (d: { inicio_previsto: string; fim_previsto: string }) => d.fim_
 
 export async function criarEtapa(_: Estado, fd: FormData) {
   return executar('obras', dadosEtapa.extend({ obra_id: id }).refine(etapaOk, 'O fim da etapa não pode ser antes do início.'), fd, async (q, d) => {
+    await conferirTeto(q, 'etapas', d.obra_id, 200)
     await q(`insert into etapas (obra_id, nome, peso, inicio_previsto, fim_previsto, ordem)
              values ($1,$2,$3,$4,$5,(select coalesce(max(ordem),-1)+1 from etapas where obra_id = $1))`,
       [d.obra_id, d.nome, d.peso, d.inicio_previsto, d.fim_previsto])
@@ -136,33 +132,15 @@ export async function excluirMaterial(_: Estado, fd: FormData) {
   })
 }
 
-async function obraDoMaterial(q: Consulta, materialId: string) {
-  // "for update" serializa baixas simultâneas: o estoque não fica negativo.
-  const [m] = await q<{ obra_id: string; nome: string; unidade: string }>('select obra_id, nome, unidade from materiais where id = $1 for update', [materialId])
-  if (!m) throw new ErroUsuario('Material não encontrado.')
-  const [s] = await q(`select coalesce(sum(case when tipo = 'compra' then quantidade else -quantidade end), 0) as estoque from movimentos where material_id = $1`, [materialId])
-  return { ...m, estoque: s.estoque as number }
-}
-
-type DadosCompra = { quantidade: number; total: number; fornecedor: string; data: string; nota?: string; nota_itens?: string[] }
-/** Grava a compra e devolve a mudança de preço em relação à compra paga anterior do mesmo material. */
-async function registrarCompra(q: Consulta, materialId: string, m: { obra_id: string; unidade: string }, d: DadosCompra) {
-  const [anterior] = await q<Compra>(
-    `select data, quantidade, total_centavos, fornecedor from movimentos
-      where material_id = $1 and tipo = 'compra' and total_centavos > 0 and data <= $2 order by data desc, criado_em desc, id limit 1`, [materialId, d.data])
-  await q(`insert into movimentos (obra_id, material_id, tipo, quantidade, total_centavos, fornecedor, data, nota, nota_itens) values ($1,$2,'compra',$3,$4,$5,$6,$7,$8)`,
-    [m.obra_id, materialId, d.quantidade, d.total, d.fornecedor, d.data, d.nota ?? '', d.nota_itens ?? []])
-  return explicarVariacao(m.unidade, { ...d, total_centavos: d.total }, anterior)
-}
-
 export async function lancarCompra(_: Estado, fd: FormData) {
   const esquema = z.object({
     material_id: id, quantidade: numeroBR('a quantidade', { min: 0.001 }), total: centavos('o valor total'),
-    fornecedor: textoOpcional(), data: dataPassada,
+    fornecedor: textoOpcional(), data: dataPassada, vencimento: dataOpcional,
   })
   return executar('financeiro', esquema, fd, async (q, d) => {
     const m = await obraDoMaterial(q, d.material_id)
-    const preco = await registrarCompra(q, d.material_id, m, d)
+    const { id: compra, preco } = await registrarCompra(q, d.material_id, m, d)
+    if (d.vencimento) await criarBoleto(q, { ...d, vencimento: d.vencimento, obra_id: m.obra_id, descricao: `Compra de ${m.nome}`, movimento_id: compra })
     const ok = `Compra de ${m.nome} lançada.`, mudou = preco && `O preço ${preco.resumo}. ${preco.detalhe}`
     return preco && preco.pct > 0 ? { ok, alerta: mudou! } : { ok: mudou ? `${ok} ${mudou}` : ok }
   })
@@ -209,7 +187,7 @@ export async function lancarNota(_: Estado, fd: FormData) {
     for (const [material, c] of [...compras].sort(([a], [b]) => (a < b ? -1 : 1))) {
       const m = await obraDoMaterial(q, material)
       if (m.obra_id !== d.obra_id) throw new ErroUsuario('Material não encontrado.')
-      const preco = await registrarCompra(q, material, m, { ...c, fornecedor: d.fornecedor, data: d.data, nota: d.nota })
+      const { preco } = await registrarCompra(q, material, m, { ...c, fornecedor: d.fornecedor, data: d.data, nota: d.nota })
       if (preco && preco.pct > 0) aumentos.push({ texto: `${m.nome} ${preco.resumo}. ${preco.detalhe}`, valor: preco.diferenca_centavos })
     }
     aumentos.sort((a, b) => b.valor - a.valor)
@@ -278,28 +256,14 @@ export async function criarLancamento(_: Estado, fd: FormData) {
 
 export async function excluirLancamento(_: Estado, fd: FormData) {
   return executar('financeiro', z.object({ lancamento_id: id }), fd, async (q, d) => {
+    // A conta, as diárias e a empreita que esse pagamento quitou voltam a ficar em aberto.
+    await q('update contas set pago_em = null where lancamento_id = $1', [d.lancamento_id])
     await existe(q('delete from lancamentos where id = $1 returning id', [d.lancamento_id]))
     return { ok: 'Lançamento excluído.' }
   })
 }
 
 // ---------- Diário ----------
-export async function salvarDiario(_: Estado, fd: FormData) {
-  const clima = z.enum(['sol', 'nublado', 'chuva'], 'Escolha o tempo.')
-  const esquema = z.object({
-    obra_id: id, data: dataPassada, clima_manha: clima, clima_tarde: clima, parado: marcado,
-    equipe: numeroBR('o número de pessoas', { max: 5000 }).refine(Number.isInteger, 'Número de pessoas precisa ser inteiro.'),
-    atividades: texto('o que foi feito', 4000), ocorrencias: textoOpcional(4000),
-  })
-  return executar('campo', esquema, fd, async (q, d) => {
-    const [ja] = await q('select 1 from diarios where obra_id = $1 and data = $2', [d.obra_id, d.data])
-    if (ja) throw new ErroUsuario('Já existe diário desse dia. Exclua o antigo ou escolha outra data.')
-    await q(`insert into diarios (obra_id, data, clima_manha, clima_tarde, praticavel, equipe, atividades, ocorrencias) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [d.obra_id, d.data, d.clima_manha, d.clima_tarde, !d.parado, d.equipe, d.atividades, d.ocorrencias])
-    return { ok: 'Diário salvo. Agora adicione as fotos no registro do dia.' }
-  })
-}
-
 export async function excluirDiario(_: Estado, fd: FormData) {
   return executar('campo', z.object({ diario_id: id }), fd, async (q, d, u) => {
     // Quem é de campo só apaga o que escreveu; o diário é documento da obra.

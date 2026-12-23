@@ -116,6 +116,8 @@ export function analisarMaterial(m: Material, etapa: number | null, geral: numbe
   }
 }
 
+export const estoqueEmAlerta = (m: { dias_de_estoque: number | null; falta_comprar: number }) => m.dias_de_estoque !== null && m.dias_de_estoque <= 7 && m.falta_comprar > 0
+
 export type Marco = { data: string; progresso: number; base: boolean }
 
 /** Pontos percentuais por dia nas últimas ~4 semanas, e se a obra está parada. Só compara dias medidos com o mesmo cronograma. */
@@ -138,6 +140,8 @@ export function ritmoRecente(historico: Marco[], progresso: number, hoje: string
 }
 
 export type Dica = {
+  /** identifica o assunto, para o mesmo aviso não ser enviado todo dia */
+  chave: string
   nivel: 'urgente' | 'atencao' | 'oportunidade'
   titulo: string; detalhe: string
   /** ganho estimado; só existe quando dá para calcular com os dados lançados */
@@ -214,6 +218,17 @@ export function analisar(e: Entrada): Analise {
   return { ...a, dicas: pronta ? [] : gerarDicas(e, a) }
 }
 
+/** Etapa que já devia estar pronta. Não cita valor: vale para qualquer perfil. */
+export function etapasAtrasadas(etapas: Etapa[], hoje: string): Dica | null {
+  const l = etapas.filter((x) => x.progresso < 100 && x.fim_previsto < hoje).sort((a, b) => (a.fim_previsto < b.fim_previsto ? -1 : 1))
+  if (!l.length) return null
+  return {
+    chave: `etapas:${l.map((x) => x.id).sort().join()}`, nivel: 'atencao',
+    titulo: l.length === 1 ? `${l[0].nome} passou do prazo` : `${l.length} etapas passaram do prazo`,
+    detalhe: `${l.slice(0, 4).map((x) => `${x.nome}: ${numero(Math.floor(x.progresso))}% pronta, era para ${fmtData(x.fim_previsto)}`).join('. ')}.${l.length > 4 ? ` E mais ${l.length - 4}.` : ''} Se já terminou, atualize o cronograma.`,
+  }
+}
+
 function gerarDicas(e: Entrada, a: Omit<Analise, 'dicas'>): Dica[] {
   const d: Dica[] = []
   const pausada = e.obra.situacao === 'pausada'
@@ -222,16 +237,18 @@ function gerarDicas(e: Entrada, a: Omit<Analise, 'dicas'>): Dica[] {
 
   const aumentos: { d: Dica; valor: number }[] = []
   for (const m of a.materiais) {
-    if (!pausada && m.dias_de_estoque !== null && m.dias_de_estoque <= 7 && m.falta_comprar > 0)
+    if (!pausada && estoqueEmAlerta(m))
       d.push({
+        chave: `estoque:${m.id}`,
         nivel: 'urgente',
-        titulo: m.estoque > 0 ? `${m.nome} acaba em ${plural(m.dias_de_estoque, 'dia', 'dias')}` : `${m.nome} acabou`,
+        titulo: m.estoque > 0 ? `${m.nome} acaba em ${plural(m.dias_de_estoque!, 'dia', 'dias')}` : `${m.nome} acabou`,
         detalhe: `Tem ${qtd(m.estoque, m)} no estoque e ainda faltam comprar ${comprar(m)}. Compra de última hora sai mais cara e para a equipe.`,
       })
 
     if (m.fator !== null && m.fator > 1.1) {
       const extra = Math.max(0, m.falta_usar - (m.falta_usar / Math.min(m.fator, 1.6))) * m.preco
       d.push({
+        chave: `consumo:${m.id}`,
         nivel: 'atencao',
         titulo: `${m.nome} está gastando ${numero(Math.round((m.fator - 1) * 100))}% além do previsto`,
         detalhe: m.perdido > (m.consumido + m.perdido) * 0.05
@@ -241,6 +258,7 @@ function gerarDicas(e: Entrada, a: Omit<Analise, 'dicas'>): Dica[] {
       })
     } else if (m.perdido > 0 && m.perdido > (m.consumido + m.perdido) * 0.08) {
       d.push({
+        chave: `perda:${m.id}`,
         nivel: 'atencao', titulo: `Perda alta de ${m.nome}`,
         detalhe: `Foram ${qtd(m.perdido, m)} perdidos, cerca de ${dinheiroCurto(m.perdido * m.preco)}. Veja onde está quebrando ou estragando.`,
       })
@@ -250,12 +268,14 @@ function gerarDicas(e: Entrada, a: Omit<Analise, 'dicas'>): Dica[] {
     // 5% separa aumento de arredondamento e frete. Depois de 60 dias sem comprar, o aviso já não ajuda.
     if (preco && preco.pct >= 5 && dias(m.compras[0].data, e.hoje) <= 60)
       aumentos.push({ valor: preco.diferenca_centavos, d: {
+        chave: `preco:${m.id}:${m.compras[0].data}`,
         nivel: 'atencao', titulo: `${m.nome} ${preco.resumo} na última compra`,
         detalhe: `${preco.detalhe}${m.falta_comprar > 0 ? ` Ainda faltam ${comprar(m)}: peça outra cotação antes de fechar.` : ''}`,
       } })
 
     if (m.ultimo_preco && m.menor_preco && m.falta_comprar > 0 && m.ultimo_preco > m.menor_preco * 1.05)
       d.push({
+        chave: `menor:${m.id}`,
         nivel: 'oportunidade',
         titulo: `Você já pagou menos em ${m.nome}`,
         detalhe: `A última compra saiu a ${dinheiro(m.ultimo_preco)} por ${m.unidade}. ${m.menor_fornecedor || 'Outro fornecedor'} já fez a ${dinheiro(m.menor_preco)}. Use esse preço para negociar o que falta (${comprar(m)}).`,
@@ -264,6 +284,7 @@ function gerarDicas(e: Entrada, a: Omit<Analise, 'dicas'>): Dica[] {
 
     if (m.sobra_centavos > 20_000 && m.estoque > m.falta_usar * 1.1)
       d.push({
+        chave: `sobra:${m.id}`,
         nivel: 'oportunidade',
         titulo: `Sobrando ${m.nome}`,
         detalhe: `Tem ${qtd(m.estoque, m)} em estoque e a obra só deve usar mais ${aComprar(m.falta_usar, m.unidade)}. Não compre mais; devolva, venda ou leve a sobra para outra obra.`,
@@ -272,6 +293,7 @@ function gerarDicas(e: Entrada, a: Omit<Analise, 'dicas'>): Dica[] {
 
     if (m.compras_30d >= 4 && m.falta_comprar > 0)
       d.push({
+        chave: `juntar:${m.id}`,
         nivel: 'oportunidade', titulo: `Junte as compras de ${m.nome}`,
         detalhe: `Foram ${m.compras_30d} compras em 30 dias. Um pedido maior com entrega programada corta frete e dá força para pedir desconto.`,
       })
@@ -283,16 +305,21 @@ function gerarDicas(e: Entrada, a: Omit<Analise, 'dicas'>): Dica[] {
   const semBaixa = a.materiais.filter((m) => m.uso_nao_lancado).map((m) => m.nome)
   if (semBaixa.length)
     d.push({
+      chave: 'sem-baixa',
       nivel: 'atencao', titulo: 'Falta lançar o uso de material',
       detalhe: `${semBaixa.slice(0, 4).join(', ')}${semBaixa.length > 4 ? ` e mais ${semBaixa.length - 4}` : ''}: tem compra e nenhuma baixa. Por enquanto o custo final supõe o consumo previsto; lance o uso em Materiais para ver o estoque e o desperdício de verdade.`,
     })
 
   if (a.parada)
-    d.push({ nivel: 'urgente', titulo: 'O avanço da obra não muda há semanas', detalhe: 'Se a obra andou, atualize o cronograma. Se parou mesmo, a data de entrega está otimista.' })
+    d.push({ chave: 'parada', nivel: 'urgente', titulo: 'O avanço da obra não muda há semanas', detalhe: 'Se a obra andou, atualize o cronograma. Se parou mesmo, a data de entrega está otimista.' })
+
+  const etapa = pausada ? null : etapasAtrasadas(e.etapas, e.hoje)
+  if (etapa) d.push(etapa)
 
   if (a.atraso_dias !== null && a.atraso_dias > 7 && a.progresso > 0) {
     const porDia = e.fixo_90d_centavos / Math.max(30, Math.min(90, dias(e.obra.inicio, e.hoje)))
     d.push({
+      chave: 'prazo',
       nivel: a.atraso_dias > 30 ? 'urgente' : 'atencao',
       titulo: `No ritmo atual, a obra atrasa ${plural(a.atraso_dias, 'dia', 'dias')}`,
       detalhe: (a.ritmo_necessario && a.ritmo
@@ -304,16 +331,17 @@ function gerarDicas(e: Entrada, a: Omit<Analise, 'dicas'>): Dica[] {
 
   if (a.progresso >= 10 && a.desvio_centavos > e.obra.orcamento_centavos * 0.05 && e.obra.orcamento_centavos > 0)
     d.push({
+      chave: 'orcamento',
       nivel: a.desvio_centavos > e.obra.orcamento_centavos * 0.15 ? 'urgente' : 'atencao',
-      titulo: `A obra caminha para passar ${dinheiroCurto(a.desvio_centavos)} do orçamento`,
-      detalhe: `Com ${numero(Math.round(a.progresso))}% pronto, já foram ${dinheiroCurto(a.gasto_centavos)}. Reveja as etapas que faltam antes de fechar novos contratos.`,
+      titulo: 'A obra caminha para passar do orçamento',
+      detalhe: `Deve passar ${dinheiroCurto(a.desvio_centavos)}. Com ${numero(Math.round(a.progresso))}% pronto, já foram ${dinheiroCurto(a.gasto_centavos)}. Reveja as etapas que faltam antes de fechar novos contratos.`,
     })
 
   if (e.aportes_centavos > 0 && a.saldo_centavos < 0)
-    d.push({ nivel: 'urgente', titulo: 'O caixa da obra está negativo', detalhe: `Saiu ${dinheiroCurto(-a.saldo_centavos)} a mais do que entrou. Combine o próximo aporte antes de comprar.` })
+    d.push({ chave: 'caixa', nivel: 'urgente', titulo: 'O caixa da obra está negativo', detalhe: `Saiu ${dinheiroCurto(-a.saldo_centavos)} a mais do que entrou. Combine o próximo aporte antes de comprar.` })
 
   if (e.dias_parados_30d >= 4)
-    d.push({ nivel: 'atencao', titulo: `${e.dias_parados_30d} dias sem condição de trabalho no último mês`, detalhe: 'Adiante serviços internos nos dias de chuva e guarde o diário: ele justifica prazo com o cliente.' })
+    d.push({ chave: 'chuva', nivel: 'atencao', titulo: `${e.dias_parados_30d} dias sem condição de trabalho no último mês`, detalhe: 'Adiante serviços internos nos dias de chuva e guarde o diário: ele justifica prazo com o cliente.' })
 
   // Curva ABC: poucos itens concentram quase todo o dinheiro que falta gastar.
   const falta = a.materiais.filter((m) => m.custo_falta_centavos > 0).sort((x, y) => y.custo_falta_centavos - x.custo_falta_centavos)
@@ -326,6 +354,7 @@ function gerarDicas(e: Entrada, a: Omit<Analise, 'dicas'>): Dica[] {
     }
     if (top.length <= falta.length / 2)
       d.push({
+        chave: 'abc',
         nivel: 'oportunidade', titulo: 'Concentre a negociação em poucos itens',
         detalhe: `${top.map((m) => m.nome).join(', ')} ${top.length > 1 ? 'são' : 'é'} ${Math.round((soma / a.custo_material_falta_centavos) * 100)}% do que falta comprar (${dinheiroCurto(soma)}). Peça três cotações e feche em lote.`,
       })

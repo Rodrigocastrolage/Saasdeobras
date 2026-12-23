@@ -104,13 +104,15 @@ describe('origem (CSRF)', () => {
 
 describe('regras do código', () => {
   it('toda ação de obra passa por executar(), com permissão', () => {
-    const fonte = readFileSync('acoes/obras.ts', 'utf8')
+    const fonte = readFileSync('acoes/obras.ts', 'utf8') + readFileSync('acoes/gestao.ts', 'utf8')
     const acoes = fonte.split(/^export async function /m).slice(1)
-    expect(acoes.length).toBeGreaterThan(10)
+    expect(acoes.length).toBeGreaterThan(30)
     for (const a of acoes) expect(a, a.slice(0, 30)).toMatch(/return executar\('(obras|financeiro|campo|excluirObra)'/)
   })
   it('toda rota /api confere a sessão, e POST confere a origem', () => {
     for (const [f, t] of codigo.filter(([f]) => f.endsWith('route.ts'))) {
+      // Só o agendador entra sem sessão, com o segredo dele.
+      if (f === path.join('app', 'api', 'avisos', 'disparar', 'route.ts')) { expect(t).toContain('timingSafeEqual('); continue }
       expect(t, f).toContain('usuarioAtual()')
       if (/function (POST|PUT|PATCH|DELETE)/.test(t)) expect(t, f).toContain('mesmaOrigem(req)')
     }
@@ -126,7 +128,7 @@ describe('regras do código', () => {
   })
   it('sistema() (acesso irrestrito) só nos arquivos conhecidos', () => {
     const usam = codigo.filter(([, t]) => /\bsistema\(/.test(t)).map(([f]) => f).sort()
-    expect(usam).toEqual(['acoes/conta.ts', 'app/(conta)/convite/[token]/page.tsx', 'app/app/equipe/page.tsx', 'lib/limites.ts', 'lib/sessao.ts', 'lib/uso.ts'])
+    expect(usam).toEqual(['acoes/conta.ts', 'app/(conta)/convite/[token]/page.tsx', 'app/api/avisos/route.ts', 'app/app/equipe/page.tsx', 'lib/limites.ts', 'lib/push.ts', 'lib/sessao.ts', 'lib/uso.ts'])
   })
 })
 

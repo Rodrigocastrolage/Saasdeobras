@@ -2,10 +2,13 @@ import type { NextConfig } from 'next'
 
 const config: NextConfig = {
   poweredByHeader: false,
-  serverExternalPackages: ['@electric-sql/pglite', 'pg'],
+  serverExternalPackages: ['@electric-sql/pglite', 'pg', 'pdfkit', 'web-push'],
   outputFileTracingIncludes: { '/**': ['./banco/*.sql'] },
   // A CSP (com nonce por requisição) fica em proxy.ts.
   headers: async () => [
+    // Página fixa, sem nonce: roda sem internet, então a regra dela não depende do servidor.
+    { source: '/offline.html', headers: [{ key: 'Content-Security-Policy', value: "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" }] },
+    { source: '/sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache' }, { key: 'Content-Security-Policy', value: "default-src 'none'; connect-src 'self'" }] },
     {
       source: '/:path*',
       headers: [

@@ -1,5 +1,6 @@
-import { excluirDiario, salvarDiario } from '@/acoes/obras'
-import { BotaoConfirmar, Formulario } from '@/componentes/formulario'
+import { excluirDiario } from '@/acoes/obras'
+import { FormularioDiario } from '@/componentes/diario'
+import { BotaoConfirmar } from '@/componentes/formulario'
 import { EnviarFotos } from '@/componentes/fotos'
 import { obraDaPagina, type PropsObra } from '@/componentes/pagina-obra'
 import { Cabecalho, Status } from '@/componentes/pecas'
@@ -26,8 +27,7 @@ export default async function Diario({ params }: PropsObra) {
       <Cabecalho titulo="Diário de obra" sub={`${data(dia)} · ${obra.nome}`} />
       <div className="duas inverso">
         <section className="folha"><h2>Registrar o dia</h2>
-          <Formulario acao={salvarDiario} botao="Salvar o dia" tipo="cheio" limpar>
-            <input type="hidden" name="obra_id" value={obra.id} />
+          <FormularioDiario usuario={u.id} obra={{ id: obra.id, nome: obra.nome }}>
             <div className="campos">
               <label>Data<input name="data" type="date" required defaultValue={dia} max={dia} /></label>
               <label>Pessoas na obra<input name="equipe" inputMode="numeric" required /></label>
@@ -37,8 +37,7 @@ export default async function Diario({ params }: PropsObra) {
             <label>Serviços do dia<textarea name="atividades" required maxLength={4000} /></label>
             <label>Ocorrência<textarea name="ocorrencias" maxLength={4000} placeholder="Atraso de entrega, acidente, visita, mudança pedida pelo cliente" /></label>
             <label className="caixa"><input type="checkbox" name="parado" />Não deu para trabalhar</label>
-            <p className="suave pequeno">As fotos entram no registro, depois de salvar.</p>
-          </Formulario>
+          </FormularioDiario>
         </section>
         {registros.length ? <ul className="dias">{registros.map((d) => {
           const usos = baixas.filter((b) => b.data === d.data)

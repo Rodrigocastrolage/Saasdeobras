@@ -15,6 +15,7 @@ export const gravarSenha = async (q: Consulta, usuarioId: string, hashLido: stri
   const [ok] = await q('update usuarios set senha_hash = $3 where id = $1 and senha_hash = $2 returning id', [usuarioId, hashLido, hashNovo])
   if (ok) {
     await q('delete from sessoes where usuario_id = $1', [usuarioId])
+    await q('delete from inscricoes_push where usuario_id = $1', [usuarioId]) // aparelho perdido para de receber avisos
     await q('delete from convites where usuario_id = $1', [usuarioId]) // link de senha pendente também cai
   }
   return !!ok

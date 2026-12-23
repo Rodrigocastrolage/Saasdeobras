@@ -10,6 +10,7 @@ export function proxy(req: NextRequest) {
     `img-src 'self' blob: data:`,
     `font-src 'self'`,
     `connect-src 'self'${dev ? ' ws:' : ''}`,
+    `worker-src 'self'`,
     `object-src 'none'`,
     `base-uri 'none'`,
     `form-action 'self'`,
@@ -23,4 +24,4 @@ export function proxy(req: NextRequest) {
   return res
 }
 
-export const config = { matcher: ['/((?!api|_next/static|_next/image|favicon.ico|icon.svg).*)'] }
+export const config = { matcher: ['/((?!api|_next/static|_next/image|favicon\\.ico$|icon\\.svg$|apple-icon|icones/|manifest\\.webmanifest$|sw\\.js$|offline\\.(?:html|js|css)$).*)'] }

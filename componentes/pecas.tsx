@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { APP, dinheiroCurto, mesAno, numero, plural } from '@/lib/formato'
-import type { Dica } from '@/lib/previsao'
+import { estoqueEmAlerta as emAlerta, type Dica } from '@/lib/previsao'
+import type { Mes } from '@/lib/painel'
 import { Icone, Simbolo } from './icones'
 
 export const Marca = ({ href = '/', claro, tamanho }: { href?: string; claro?: boolean; tamanho?: number }) => (
@@ -39,6 +40,21 @@ export function Avanco({ real, planejado }: { real: number; planejado?: number }
   )
 }
 
+/** Anel do quanto está pronto; o risco marca onde o plano pedia estar hoje. */
+export function Anel({ real, planejado }: { real: number; planejado?: number }) {
+  const r = 52, volta = 2 * Math.PI * r, pct = Math.max(0, Math.min(100, real))
+  return (
+    <svg className="anel" viewBox="0 0 128 128" role="img" aria-label={`${Math.floor(real)}% pronto${planejado === undefined ? '' : `, o plano pedia ${Math.round(planejado)}%`}`}>
+      <g transform="rotate(-90 64 64)" fill="none" strokeWidth="12">
+        <circle cx="64" cy="64" r={r} stroke="var(--linha)" />
+        {pct > 0 && <circle cx="64" cy="64" r={r} stroke="var(--marca)" strokeLinecap="round" strokeDasharray={`${(volta * pct) / 100} ${volta}`} />}
+        {planejado !== undefined && <line x1="107" x2="125" y1="64" y2="64" stroke="var(--tinta)" strokeWidth="3" strokeLinecap="round" transform={`rotate(${Math.min(100, planejado) * 3.6} 64 64)`} />}
+      </g>
+      <text x="64" y="66" textAnchor="middle">{Math.floor(real)}%</text><text className="menor-t" x="64" y="83" textAnchor="middle">pronto</text>
+    </svg>
+  )
+}
+
 const NIVEL = { urgente: 'Urgente: ', atencao: 'Atenção: ', oportunidade: 'Economia: ' }
 
 export const Alertas = ({ dicas }: { dicas: Dica[] }) => (
@@ -60,7 +76,6 @@ export const Barras = ({ itens }: { itens: { nome: string; valor: number }[] }) 
   )
 }
 
-export type Mes = { mes: string; entrou: number; saiu: number }
 export const Meses = ({ meses }: { meses: Mes[] }) => {
   const max = Math.max(...meses.flatMap((m) => [m.entrou, m.saiu]), 1)
   return <>
@@ -82,4 +97,4 @@ export const Duracao = ({ m }: { m: { dias_de_estoque: number | null; falta_comp
   if (m.estoque <= 0) return <Status tom="ruim">Acabou</Status>
   return <Status tom={emAlerta(m) ? 'atencao' : 'bom'}>{plural(m.dias_de_estoque, 'dia', 'dias')}</Status>
 }
-export const emAlerta = (m: { dias_de_estoque: number | null; falta_comprar: number }) => m.dias_de_estoque !== null && m.dias_de_estoque <= 7 && m.falta_comprar > 0
+export { emAlerta }

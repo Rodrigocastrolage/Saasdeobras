@@ -34,8 +34,8 @@ export default async function Inicio() {
             </div>
             <div className="folha"><h2>Precisa de atenção</h2>
               <Alertas dicas={[
-                { nivel: 'urgente', titulo: 'Bloco 14×19×39 acaba em 2 dias', detalhe: 'Falta comprar 3.100 un.' },
-                { nivel: 'atencao', titulo: 'Cimento 14% além do previsto', detalhe: 'Confira traço, espessura e sobra no fim do dia.' },
+                { chave: 'a', nivel: 'urgente', titulo: 'Bloco 14×19×39 acaba em 2 dias', detalhe: 'Falta comprar 3.100 un.' },
+                { chave: 'b', nivel: 'atencao', titulo: 'Cimento 14% além do previsto', detalhe: 'Confira traço, espessura e sobra no fim do dia.' },
               ]} />
             </div>
             <figcaption className="suave pequeno">Exemplo com dados fictícios.</figcaption>

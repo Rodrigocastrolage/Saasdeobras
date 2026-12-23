@@ -1,15 +1,17 @@
 import type { Metadata } from 'next'
 import { mudarTema, sair, trocarSenha } from '@/acoes/conta'
 import { cookies } from 'next/headers'
+import { LigarAvisos, Sair } from '@/componentes/avisos'
 import { Formulario } from '@/componentes/formulario'
 import { Cabecalho } from '@/componentes/pecas'
+import { chavePublica } from '@/lib/push'
 import { PAPEIS } from '@/lib/permissoes'
 import { exigir } from '@/lib/sessao'
 
 export const metadata: Metadata = { title: 'Conta' }
 
 export default async function Conta() {
-  const u = await exigir()
+  const u = await exigir(), chave = chavePublica()
   const escuro = (await cookies()).get('tema')?.value === 'escuro'
   return (
     <>
@@ -24,7 +26,8 @@ export default async function Conta() {
         </section>
         <section className="folha"><h2>{u.nome}</h2><p className="suave">{u.email}<br />{u.empresa}<br />{PAPEIS[u.papel].nome}: {PAPEIS[u.papel].descricao}</p>
           <form action={mudarTema}><input type="hidden" name="tema" value={escuro ? 'claro' : 'escuro'} /><button className="botao discreto">{escuro ? 'Usar tema claro' : 'Usar tema escuro'}</button></form>
-          <form action={sair}><button className="botao discreto">Sair</button></form></section>
+          <Sair acao={sair} className="botao discreto" /></section>
+        {chave && <section id="avisos" className="folha"><h2>Avisos no celular</h2><LigarAvisos usuario={u.id} chave={chave} /></section>}
       </div>
     </>
   )

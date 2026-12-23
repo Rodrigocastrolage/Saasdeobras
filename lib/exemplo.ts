@@ -58,6 +58,18 @@ export async function criarObraExemplo(q: Consulta) {
   for (const [tipo, cat, desc, valor, atras] of lanc)
     await q('insert into lancamentos (obra_id, tipo, categoria, descricao, valor_centavos, data) values ($1,$2,$3,$4,$5,$6)', [id, tipo, cat, desc, valor, d(atras)])
 
+  const contas: [string, string, string, string, number, number][] = [
+    ['receber', 'aporte', '3ª parcela do cliente', '', 8000000, 12], ['pagar', 'equipamento', 'Aluguel de andaime', 'Loca Fácil', 260000, 2], ['pagar', 'servico', 'Caçamba de entulho', '', 48000, 9],
+  ]
+  for (const [tipo, cat, desc, pessoa, valor, daqui] of contas)
+    await q('insert into contas (obra_id, tipo, categoria, descricao, pessoa, valor_centavos, vencimento, grupo) values ($1,$2,$3,$4,$5,$6,$7,gen_random_uuid())', [id, tipo, cat, desc, pessoa, valor, somarDias(h, daqui)])
+  // Quem vem por empreita ou diária avulsa; a folha fixa está em Dinheiro.
+  for (const [nome, funcao, diaria, dias] of [['Antônio', 'Pedreiro', 23000, [1, 2, 6]], ['Marcos', 'Ajudante', 14000, [1, 6]]] as [string, string, number, number[]][]) {
+    const [t] = await q<{ id: string }>('insert into trabalhadores (obra_id, nome, funcao, diaria_centavos) values ($1,$2,$3,$4) returning id', [id, nome, funcao, diaria])
+    for (const atras of dias) await q('insert into presencas (obra_id, trabalhador_id, data, dias, diaria_centavos) values ($1,$2,$3,1,$4)', [id, t.id, d(atras), diaria])
+  }
+  await q(`insert into empreitas (obra_id, nome, servico, valor_centavos) values ($1,'Gesso Lima','Forro de gesso, 120 m²',960000)`, [id])
+
   const diario: [number, string, string, boolean, number, string, string][] = [
     [1, 'sol', 'sol', true, 8, 'Alvenaria dos quartos até a 9ª fiada. Eletroduto passado na suíte.', ''],
     [2, 'nublado', 'chuva', true, 8, 'Alvenaria da sala. À tarde, só serviço interno.', 'Chuva a partir das 14h.'],

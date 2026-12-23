@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#111827">
+<title>Sem internet | Obra Certa</title>
+<link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/offline.css">
+</head>
+<body>
+<main>
+  <header><img src="/icon.svg" alt="" width="36" height="36"><div><h1>Sem internet</h1><p>O diário funciona mesmo assim.</p></div></header>
+  <section id="esperando" hidden><p id="quantos"></p></section>
+  <section id="sem-conta" hidden><h2>Entre uma vez com internet</h2><p>Depois disso, este aparelho consegue registrar o diário sem sinal.</p></section>
+  <form id="form" hidden>
+    <h2>Registrar o dia</h2>
+    <label>Obra<select name="obra_id" required></select></label>
+    <div class="campos">
+      <label>Data<input name="data" type="date" required></label>
+      <label>Pessoas na obra<input name="equipe" inputmode="numeric" pattern="[0-9]{1,4}" title="Só números" required></label>
+      <label>Clima de manhã<select name="clima_manha"><option value="sol">Sol</option><option value="nublado">Nublado</option><option value="chuva">Chuva</option></select></label>
+      <label>Clima à tarde<select name="clima_tarde"><option value="sol">Sol</option><option value="nublado">Nublado</option><option value="chuva">Chuva</option></select></label>
+    </div>
+    <label>Serviços do dia<textarea name="atividades" required maxlength="4000"></textarea></label>
+    <label>Ocorrência<textarea name="ocorrencias" maxlength="4000"></textarea></label>
+    <label class="caixa"><input type="checkbox" name="parado">Não deu para trabalhar</label>
+    <label>Fotos do dia (até 12)<input type="file" name="fotos" accept="image/*" multiple></label>
+    <button id="salvar">Guardar no aparelho</button>
+  </form>
+  <p id="recado" role="status"></p>
+  <button id="tentar" type="button" class="discreto">Tentar abrir o sistema</button>
+</main>
+<script src="/offline.js"></script>
+</body>
+</html>

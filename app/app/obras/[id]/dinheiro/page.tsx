@@ -2,28 +2,22 @@ import { criarLancamento, excluirLancamento, excluirMovimento } from '@/acoes/ob
 import { BotaoConfirmar, Formulario } from '@/componentes/formulario'
 import { Janela } from '@/componentes/janela'
 import { obraDaPagina, type PropsObra } from '@/componentes/pagina-obra'
-import { Barras, Cabecalho, Indicador, Meses, type Mes } from '@/componentes/pecas'
+import { Barras, Cabecalho, Indicador, Meses } from '@/componentes/pecas'
 import { comEmpresa } from '@/lib/banco'
 import { data, dinheiro, dinheiroCurto, hoje } from '@/lib/formato'
 import { analisarObra, CATEGORIAS } from '@/lib/obra'
+import { dinheiroPorMes } from '@/lib/painel'
 import { exigir } from '@/lib/sessao'
-
-/** Os últimos `n` meses, do mais antigo ao atual, como "AAAA-MM". */
-const ultimosMeses = (dia: string, n: number) =>
-  Array.from({ length: n }, (_, i) => new Date(Date.UTC(+dia.slice(0, 4), +dia.slice(5, 7) - n + i, 1)).toISOString().slice(0, 7))
 
 export default async function Dinheiro({ params }: PropsObra) {
   await exigir('financeiro')
   const { u, obra } = await obraDaPagina((await params).id)
   const dia = hoje()
-  const { analise, somas, compras, porMes, lista } = await comEmpresa(u, async (q) => ({
+  const { analise, somas, compras, meses, lista } = await comEmpresa(u, async (q) => ({
     analise: (await analisarObra(q, obra)).analise,
     somas: await q('select tipo, categoria, sum(valor_centavos)::bigint as total from lancamentos where obra_id = $1 group by 1, 2', [obra.id]),
     compras: (await q('select coalesce(sum(total_centavos), 0)::bigint as total from movimentos where obra_id = $1', [obra.id]))[0].total as number,
-    porMes: await q<Mes>(
-      `select to_char(data, 'YYYY-MM') as mes, coalesce(sum(valor) filter (where entrada), 0)::bigint as entrou, coalesce(sum(valor) filter (where not entrada), 0)::bigint as saiu
-         from (select data, valor_centavos as valor, tipo = 'aporte' as entrada from lancamentos where obra_id = $1
-               union all select data, total_centavos, false from movimentos where obra_id = $1 and tipo = 'compra') x group by 1`, [obra.id]),
+    meses: await dinheiroPorMes(q, obra.id, dia),
     lista: await q(
       `select x.*, p.nome as autor from (
          select id, tipo, categoria, descricao, valor_centavos as valor, data, criado_em, autor_id from lancamentos where obra_id = $1
@@ -38,7 +32,6 @@ export default async function Dinheiro({ params }: PropsObra) {
   if (compras) gastos.push({ nome: 'Material (compras lançadas)', valor: compras })
   gastos.sort((a, b) => b.valor - a.valor)
   const saiu = gastos.reduce((t, g) => t + g.valor, 0)
-  const meses = ultimosMeses(dia, 6).map((mes) => porMes.find((m) => m.mes === mes) ?? { mes, entrou: 0, saiu: 0 })
 
   return (
     <>

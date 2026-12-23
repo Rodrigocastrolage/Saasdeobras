@@ -13,6 +13,12 @@ SaaS de gestão de obras: diário, material, dinheiro, previsão de entrega, dic
 - `lib/acao.ts`: `executar()`, porta única das ações: sessão → permissão → validação → transação
 - `lib/previsao.ts`, `lib/calculadora.ts`: contas puras, sem banco. `lib/ia.ts`: instruções e ferramentas do chat
 - `lib/nota.ts`: leitura do XML da nota e sugestão de material (puro). `lib/nota-ia.ts`: foto/PDF pela IA. `POST /api/nota` só lê; quem grava é `lancarNota`, depois da conferência
+- `lib/contas.ts` (parcelas e previsão de caixa), `lib/cotacao.ts` (melhor compra com frete): puros. `lib/compras.ts`: passos comuns das ações de compra. `lib/avisos.ts`: o que pede atenção na obra, por perfil
+- `lib/painel.ts`: consultas do painel da obra (`app/app/obras/[id]/page.tsx`); as de dinheiro só rodam para quem vê valores
+- `lib/relatorio.ts` junta os dados do cliente e `lib/relatorio-pdf.ts` desenha; `POST /api/relatorio` gera na hora e não guarda
+- Conta quitada, diária paga e empreita paga viram `lancamentos`; `contas.ja_lancado` = boleto de compra que já soma como material
+- Diário sem internet: `lib/fila.ts` (fila no aparelho, IndexedDB) + `componentes/diario.tsx`; `public/offline.*` grava na mesma fila sem o resto do sistema; `POST /api/diario` aceita reenvio. Mudou `public/offline.*`? O teste diz o `VERSAO` novo de `public/sw.js`, que nunca guarda página nem dado
+- Avisos: `lib/push.ts`, `/api/avisos` (inscrição) e `/api/avisos/disparar` (rodada diária do `vercel.json`, com `CRON_SECRET`; única rota sem sessão)
 - `acoes/`: Server Actions. `app/`: páginas. `componentes/`: peças
 
 ## Regras que não se negociam

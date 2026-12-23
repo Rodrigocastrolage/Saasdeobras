@@ -70,6 +70,7 @@ export default async function Materiais({ params }: PropsObra) {
               <label>Valor total pago (R$)<input name="total" inputMode="decimal" required /></label>
               <label>Fornecedor<input name="fornecedor" maxLength={120} /></label>
               <label>Data<input name="data" type="date" required defaultValue={dia} max={dia} /></label>
+              <label className="toda">Vencimento do boleto (só se for a prazo)<input name="vencimento" type="date" /></label>
             </div>
           </Formulario>
         </Janela>}
