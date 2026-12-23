@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { Curva, type Ponto } from '@/componentes/curva'
 import { obraDaPagina, type PropsObra } from '@/componentes/pagina-obra'
 import { Alertas, Anel, Cabecalho, Duracao, Economia, Meses, Prazo, Status } from '@/componentes/pecas'
+import { alugueisAbertos } from '@/lib/aluguel'
 import { avisosDaObra, contasAbertas } from '@/lib/avisos'
 import { comEmpresa } from '@/lib/banco'
 import { aComprar, data, dias, dinheiroCurto, hoje, numero, plural, somarDias } from '@/lib/formato'
@@ -21,9 +22,9 @@ export default async function VisaoGeral({ params }: PropsObra) {
   const { u, obra } = await obraDaPagina((await params).id)
   const valores = pode(u, 'financeiro'), dia = hoje(), b = `/app/obras/${obra.id}`
   // Extrato, contas e diárias só são buscados para quem vê dinheiro. `analise` traz totais: não passe inteira a componente cliente.
-  const { analise: a, etapas, historico, aportes_centavos, contas, meses, diarias, fotos, diario } = await comEmpresa(u, async (q) => ({
+  const { analise: a, etapas, historico, aportes_centavos, contas, alugueis, meses, diarias, fotos, diario } = await comEmpresa(u, async (q) => ({
     ...(await analisarObra(q, obra)), ...(await ultimosRegistros(q, obra.id)),
-    contas: valores ? await contasAbertas(q, obra.id) : [], meses: valores ? await dinheiroPorMes(q, obra.id, dia) : [], diarias: valores ? await diariasEmAberto(q, obra.id) : 0,
+    contas: valores ? await contasAbertas(q, obra.id) : [], alugueis: await alugueisAbertos(q, obra.id, valores), meses: valores ? await dinheiroPorMes(q, obra.id, dia) : [], diarias: valores ? await diariasEmAberto(q, obra.id) : 0,
   }))
   const pronta = obra.situacao === 'concluida' || a.progresso >= 100, pausada = obra.situacao === 'pausada'
 
@@ -34,7 +35,7 @@ export default async function VisaoGeral({ params }: PropsObra) {
   for (const d of real.keys()) datas.add(d)
   const pontos: Ponto[] = [...datas].sort().map((d) => ({ data: d, planejado: progressoPlanejado(obra, etapas, d), real: d <= dia ? real.get(d) ?? null : null }))
 
-  const alertas = avisosDaObra({ obra, analise: a, etapas, contas, aportes_centavos }, valores, dia)
+  const alertas = avisosDaObra({ obra, analise: a, etapas, contas, alugueis, aportes_centavos }, valores, dia)
   const economia = valores ? a.dicas.filter((d) => d.nivel === 'oportunidade') : []
   const desvio = obra.orcamento_centavos ? (a.desvio_centavos / obra.orcamento_centavos) * 100 : 0
 

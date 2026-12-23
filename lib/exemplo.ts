@@ -70,6 +70,17 @@ export async function criarObraExemplo(q: Consulta) {
   }
   await q(`insert into empreitas (obra_id, nome, servico, valor_centavos) values ($1,'Gesso Lima','Forro de gesso, 120 m²',960000)`, [id])
 
+  // [nome, quantidade, onde, com quem] e, se alugada, [locadora, centavos, período, retirada há, devolver em]
+  const ferramentas: [string, number, string, string, [string, number, string, number, number]?][] = [
+    ['Andaime tubular', 20, 'Fachada', 'Antônio', ['Loca Fácil', 260000, 'mes', 25, 5]], ['Betoneira 400 L', 1, 'Pátio', 'Marcos', ['Loca Fácil', 9000, 'dia', 6, 1]],
+    ['Furadeira de impacto', 1, 'Almoxarifado', 'Antônio'], ['Nível a laser', 1, 'Escritório', ''],
+  ]
+  for (const [nome, n, onde, quem, aluguel] of ferramentas) {
+    const [e] = await q<{ id: string }>(`insert into equipamentos (obra_id, nome, quantidade, onde, responsavel, alugado, locadora, valor_centavos, periodo, inicio, devolver_em) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning id`,
+      [id, nome, n, onde, quem, !!aluguel, aluguel?.[0] ?? '', aluguel?.[1] ?? null, aluguel?.[2] ?? null, aluguel ? d(aluguel[3]) : null, aluguel ? somarDias(h, aluguel[4]) : null])
+    await q('insert into equipamento_locais (equipamento_id, obra_id, onde, responsavel) values ($1,$2,$3,$4)', [e.id, id, onde, quem])
+  }
+
   const diario: [number, string, string, boolean, number, string, string][] = [
     [1, 'sol', 'sol', true, 8, 'Alvenaria dos quartos até a 9ª fiada. Eletroduto passado na suíte.', ''],
     [2, 'nublado', 'chuva', true, 8, 'Alvenaria da sala. À tarde, só serviço interno.', 'Chuva a partir das 14h.'],

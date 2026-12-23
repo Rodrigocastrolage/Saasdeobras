@@ -15,6 +15,7 @@ import Contas from '@/app/app/obras/[id]/contas/page'
 import Cotacoes from '@/app/app/obras/[id]/cotacoes/page'
 import Cotacao from '@/app/app/obras/[id]/cotacoes/[cotacao]/page'
 import Relatorio from '@/app/app/obras/[id]/relatorio/page'
+import Ferramentas from '@/app/app/obras/[id]/ferramentas/page'
 import Dinheiro from '@/app/app/obras/[id]/dinheiro/page'
 
 const sessao = vi.hoisted(() => ({ u: null as null | { papel: string } }))
@@ -52,11 +53,11 @@ const abrir = async (pagina: Pagina, id: string) => {
 it('nenhuma tela entrega dinheiro ao perfil de campo, nem em prop; e obra de outra empresa não abre', async () => {
   const u = await empresa('telas'), outra = await empresa('telas-outra')
   const id = await comEmpresa(u, criarObraExemplo)
-  const telas: Record<string, Pagina> = { Painel: Painel as Pagina, VisaoGeral, Materiais, Diario, Cronograma, Historico, MaoDeObra }
+  const telas: Record<string, Pagina> = { Painel: Painel as Pagina, VisaoGeral, Materiais, Diario, Cronograma, Historico, MaoDeObra, Ferramentas }
 
   sessao.u = { ...u, papel: 'admin' }
   // Controle: prova que a busca acha dinheiro onde ele existe.
-  for (const t of ['Painel', 'VisaoGeral', 'Materiais', 'Historico', 'MaoDeObra']) expect(await abrir(telas[t], id), t).toMatch(DINHEIRO)
+  for (const t of ['Painel', 'VisaoGeral', 'Materiais', 'Historico', 'MaoDeObra', 'Ferramentas']) expect(await abrir(telas[t], id), t).toMatch(DINHEIRO)
 
   sessao.u = { ...u, papel: 'campo' }
   for (const [t, pagina] of Object.entries(telas)) {
@@ -67,7 +68,7 @@ it('nenhuma tela entrega dinheiro ao perfil de campo, nem em prop; e obra de out
   for (const pagina of [Dinheiro, Contas, Cotacoes, Cotacao as Pagina, Relatorio]) await expect(abrir(pagina, id)).rejects.toThrow('sem permissão')
 
   sessao.u = { ...outra, papel: 'admin' }
-  for (const pagina of [VisaoGeral, Materiais, Diario, Cronograma, Historico, Dinheiro, MaoDeObra, Contas, Cotacoes, Cotacao as Pagina, Relatorio]) await expect(abrir(pagina, id)).rejects.toThrow(/404|NOT_FOUND/)
+  for (const pagina of [VisaoGeral, Materiais, Diario, Cronograma, Historico, Dinheiro, MaoDeObra, Ferramentas, Contas, Cotacoes, Cotacao as Pagina, Relatorio]) await expect(abrir(pagina, id)).rejects.toThrow(/404|NOT_FOUND/)
 })
 
 // A conversa guardada é montada no servidor: texto que trava a montagem trava o sistema para todas as empresas.

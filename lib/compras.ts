@@ -9,12 +9,13 @@ export const existe = async (r: Promise<unknown[]>) => {
 }
 
 /** Teto por obra: sem ele, um cadastro em massa deixaria as telas lentas para todos. */
-export async function conferirTeto(q: Consulta, tabela: 'contas' | 'trabalhadores' | 'empreitas' | 'cotacoes' | 'etapas' | 'materiais', obraId: string, teto: number, novos = 1) {
+export async function conferirTeto(q: Consulta, tabela: 'contas' | 'trabalhadores' | 'empreitas' | 'cotacoes' | 'etapas' | 'materiais' | 'equipamentos', obraId: string, teto: number, novos = 1) {
   const [{ n }] = await q(`select count(*) as n from ${tabela} where obra_id = $1`, [obraId])
   if (n + novos > teto) throw new ErroUsuario(`Esta obra chegou ao limite de ${numero(teto)} registros aqui. Exclua o que não usa mais.`)
 }
 
 export const MAX_MATERIAIS = 2000
+export const MAX_EQUIPAMENTOS = 500
 const MAX_OBRAS = 300
 export async function conferirObras(q: Consulta) {
   const [{ n }] = await q('select count(*) as n from obras')

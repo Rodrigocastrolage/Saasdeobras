@@ -3,6 +3,7 @@ import { sendNotification } from 'web-push'
 import type { Usuario } from '@/lib/permissoes'
 import { pode } from '@/lib/permissoes'
 import { avisosDaObra, contasAbertas } from '@/lib/avisos'
+import { alugueisAbertos } from '@/lib/aluguel'
 import { comEmpresa, sistema } from '@/lib/banco'
 import { hoje } from '@/lib/formato'
 import { analisarObra, listarObras } from '@/lib/obra'
@@ -62,7 +63,7 @@ export async function avisarPessoa(u: Usuario, enviar = enviarPush, fim = Infini
     const valores = pode(u, 'financeiro')
     const novos = await comEmpresa(u, async (q) => {
       const { analise, etapas, aportes_centavos } = await analisarObra(q, obra)
-      const avisos = avisosDaObra({ obra, analise, etapas, aportes_centavos, contas: valores ? await contasAbertas(q, obra.id) : [] }, valores, hoje())
+      const avisos = avisosDaObra({ obra, analise, etapas, aportes_centavos, contas: valores ? await contasAbertas(q, obra.id) : [], alugueis: await alugueisAbertos(q, obra.id, valores) }, valores, hoje())
       const ja = new Set((await q(`select chave from avisos_enviados where obra_id = $1 and enviado_em > now() - make_interval(days => ${REPETE_DIAS})`, [obra.id])).map((l) => l.chave))
       return avisos.filter((a) => !ja.has(a.chave))
     })

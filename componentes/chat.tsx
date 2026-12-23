@@ -6,7 +6,7 @@ export type Fala = { papel: 'user' | 'assistant'; conteudo: string }
 
 const CONSULTAS: Record<string, string> = {
   listar_obras: 'Vendo suas obras…', resumo_da_obra: 'Conferindo prazo e custo…', materiais_da_obra: 'Olhando o estoque…',
-  gastos_da_obra: 'Somando os gastos…', diario_da_obra: 'Lendo o diário…', calcular_material: 'Fazendo a conta…',
+  gastos_da_obra: 'Somando os gastos…', diario_da_obra: 'Lendo o diário…', contas_e_equipe: 'Olhando as contas…', ferramentas_da_obra: 'Procurando as ferramentas…', calcular_material: 'Fazendo a conta…',
 }
 
 const negrito = (t: string) => t.split(/\*\*(.+?)\*\*/g).map((p, i) => (i % 2 ? <strong key={i}>{p}</strong> : <Fragment key={i}>{p}</Fragment>))

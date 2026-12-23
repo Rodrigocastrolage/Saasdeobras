@@ -104,7 +104,7 @@ describe('origem (CSRF)', () => {
 
 describe('regras do código', () => {
   it('toda ação de obra passa por executar(), com permissão', () => {
-    const fonte = readFileSync('acoes/obras.ts', 'utf8') + readFileSync('acoes/gestao.ts', 'utf8')
+    const fonte = readFileSync('acoes/obras.ts', 'utf8') + readFileSync('acoes/gestao.ts', 'utf8') + readFileSync('acoes/ferramentas.ts', 'utf8')
     const acoes = fonte.split(/^export async function /m).slice(1)
     expect(acoes.length).toBeGreaterThan(30)
     for (const a of acoes) expect(a, a.slice(0, 30)).toMatch(/return executar\('(obras|financeiro|campo|excluirObra)'/)
@@ -153,9 +153,11 @@ describe('perfil de campo e IA', () => {
     expect(admin.resumo_da_obra).toContain('custo_final_projetado')
     const campo = Object.values(await rodar('campo', e.id)).join('\n')
     expect(campo).toContain('Cimento')
-    expect(campo).not.toMatch(/orcamento_reais|preco|fornecedor|custo|saldo|variacao|compra_anterior|subiu|R\$|valor":/)
+    expect(campo).toContain('Betoneira 400 L')
+    expect(admin.ferramentas_da_obra).toContain('custo_estimado')
+    expect(campo).not.toMatch(/reais|orcamento_reais|preco|fornecedor|custo|saldo|variacao|compra_anterior|subiu|R\$|valor":/)
     const alheia = await rodar('admin', outra.id)
     expect(alheia.listar_obras).toBe('[]')
-    for (const n of ['resumo_da_obra', 'materiais_da_obra', 'gastos_da_obra', 'diario_da_obra']) expect(alheia[n]).toContain('Obra não encontrada')
+    for (const n of ['resumo_da_obra', 'materiais_da_obra', 'gastos_da_obra', 'diario_da_obra', 'ferramentas_da_obra']) expect(alheia[n]).toContain('Obra não encontrada')
   })
 })
