@@ -21,7 +21,7 @@ SaaS de gestão de obras: diário, material, dinheiro, previsão de entrega, dic
 - `lib/painel.ts`: consultas do painel da obra (`app/app/obras/[id]/page.tsx`); as de dinheiro só rodam para quem vê valores
 - `lib/relatorio.ts` junta os dados do cliente e `lib/relatorio-pdf.ts` desenha; `POST /api/relatorio` gera na hora e não guarda
 - `lib/copia.ts` (o que vai em cada aba) + `lib/planilha.ts` (monta o .xlsx, puro): `POST /api/copia`, só administrador e com a senha de novo, gera na hora e registra em `auditoria`. Tabela nova entra na cópia ou na lista do que fica de fora, em `testes/seguranca/copia.test.ts`
-- `lib/confirmar-senha.ts`: pede a senha de novo na cópia e em tudo que dá acesso de administrador (convite, link de senha, promover ou desbloquear). Bloquear e rebaixar não pedem: têm de ser rápidos
+- `lib/confirmar-senha.ts`: pede a senha de novo na cópia e em tudo que dá acesso de engenheiro ou administrador a quem não tinha (`ganhaAcesso`: convite, link de senha, promover ou desbloquear). Campo, bloquear e rebaixar não pedem: têm de ser rápidos
 - Conta quitada, diária paga e empreita paga viram `lancamentos`; `contas.ja_lancado` = boleto de compra que já soma como material
 - Diário sem internet: `lib/fila.ts` (fila no aparelho, IndexedDB) + `componentes/diario.tsx`; `public/offline.*` grava na mesma fila sem o resto do sistema; `POST /api/diario` aceita reenvio. Mudou `public/offline.*`? O teste diz o `VERSAO` novo de `public/sw.js`, que nunca guarda página nem dado
 - Avisos: `lib/push.ts`, `/api/avisos` (inscrição) e `/api/avisos/disparar` (rodada diária do `vercel.json`, com `CRON_SECRET`; única rota sem sessão)

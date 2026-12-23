@@ -4,7 +4,9 @@ import { sistema } from '@/lib/banco'
 import type { Papel, Usuario } from '@/lib/permissoes'
 import { gerarHash } from '@/lib/senha'
 
-const s = vi.hoisted(() => ({ u: null as unknown }))
+const s = vi.hoisted(() => ({ u: null as unknown, depois: null as null | (() => Promise<unknown>) }))
+// `depois` roda entre a conferência da senha e a gravação, para provar que o perfil é conferido de novo.
+vi.mock('@/lib/confirmar-senha', async (original) => { const o = await original<typeof import('@/lib/confirmar-senha')>(); return { recusaDaSenha: async (...a: Parameters<typeof o.recusaDaSenha>) => { const r = await o.recusaDaSenha(...a); await s.depois?.(); return r } } })
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }))
 vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => undefined, set: () => {}, delete: () => {} }) }))
 vi.mock('next/navigation', () => ({ redirect: (p: string) => { throw new Error(`ir:${p}`) } }))
@@ -24,23 +26,23 @@ const mudar = (u: Usuario, papel: Papel, ativo: string, senha?: string) => alter
 beforeAll(async () => { hash = await gerarHash(SENHA) })
 beforeEach(async () => {
   empresa = (await sistema((q) => q(`insert into empresas (nome) values ('cs') returning id`)))[0].id
-  s.u = dono = await pessoa('admin')
+  s.u = dono = await pessoa('admin'); s.depois = null
 })
 
-it('convidar administrador pede a senha; engenheiro e campo, não', async () => {
+it('convidar administrador ou engenheiro pede a senha; campo, não', async () => {
   const chamar = (papel: string, senha?: string) => convidar(null, f({ email: `novo${++n}@teste.com`, papel, ...(senha ? { senha } : {}) }))
-  expect((await chamar('admin'))?.erro).toMatch(PEDE)
+  for (const p of ['admin', 'engenheiro']) expect((await chamar(p))?.erro, p).toMatch(PEDE)
   expect((await chamar('admin', 'errada'))?.erro).toMatch(/não confere/)
   expect(await convites()).toBe(0)
-  for (const p of ['engenheiro', 'campo']) expect((await chamar(p))?.link, p).toBeTruthy()
-  expect((await chamar('admin', SENHA))?.link).toBeTruthy()
-  expect(await sistema((q) => q(`select detalhe from auditoria where empresa_id = $1 and acao = 'login_falhou'`, [empresa]))).toEqual([{ detalhe: 'ao convidar administrador' }])
+  expect((await chamar('campo'))?.link).toBeTruthy()
+  for (const p of ['admin', 'engenheiro']) expect((await chamar(p, SENHA))?.link, p).toBeTruthy()
+  expect(await sistema((q) => q(`select detalhe from auditoria where empresa_id = $1 and acao = 'login_falhou'`, [empresa]))).toEqual([{ detalhe: 'ao convidar admin' }])
 })
 
-it('link de senha de administrador pede a senha; dos outros, não', async () => {
-  const outro = await pessoa('admin'), campo = await pessoa('campo')
+it('link de senha de administrador ou engenheiro pede a senha; de campo, não', async () => {
+  const outro = await pessoa('admin'), eng = await pessoa('engenheiro'), campo = await pessoa('campo')
   const link = (u: Usuario, senha?: string) => linkDeSenha(null, f({ usuario_id: u.id, ...(senha ? { senha } : {}) }))
-  expect((await link(outro))?.erro).toMatch(PEDE)
+  for (const x of [outro, eng]) expect((await link(x))?.erro).toMatch(PEDE)
   expect(await convites()).toBe(0)
   expect((await link(outro, SENHA))?.link).toBeTruthy()
   expect((await link(campo))?.link).toBeTruthy()
@@ -58,6 +60,26 @@ it('promover ou desbloquear administrador pede a senha; bloquear e rebaixar são
   expect((await mudar(outro, 'campo', 'sim'))?.ok).toBeTruthy()
   expect((await mudar(outro, 'admin', 'sim', SENHA))?.ok).toBeTruthy()
   expect(await como(outro)).toEqual({ papel: 'admin', ativo: true })
+})
+
+it('engenheiro: promover, desbloquear e subir a administrador pedem a senha; descer, não', async () => {
+  const campo = await pessoa('campo'), preso = await pessoa('engenheiro', false), eng = await pessoa('engenheiro'), chefe = await pessoa('admin'), solto = await pessoa('campo', false)
+  for (const [x, p] of [[campo, 'engenheiro'], [preso, 'engenheiro'], [eng, 'admin']] as const) {
+    expect((await mudar(x, p, 'sim'))?.erro, p).toMatch(PEDE)
+    expect((await mudar(x, p, 'sim', SENHA))?.ok, p).toBeTruthy()
+  }
+  for (const [x, p] of [[chefe, 'engenheiro'], [chefe, 'campo'], [solto, 'campo']] as const) expect((await mudar(x, p, 'sim'))?.ok, p).toBeTruthy()
+})
+
+it('perfil que muda depois da senha conferida não é gravado por cima, nem ganha link', async () => {
+  const x = await pessoa('engenheiro'), y = await pessoa('campo')
+  s.depois = () => sistema((q) => q(`update usuarios set papel = 'admin' where id = any($1::uuid[])`, [[x.id, y.id]]))
+  expect((await linkDeSenha(null, f({ usuario_id: x.id, senha: SENHA })))?.erro).toMatch(/não encontrada/)
+  expect(await convites()).toBe(0)
+  s.depois = () => sistema((q) => q(`update usuarios set ativo = false where id = $1`, [y.id]))
+  await sistema((q) => q(`update usuarios set papel = 'campo' where id = $1`, [y.id]))
+  expect((await mudar(y, 'engenheiro', 'sim', SENHA))?.erro).toMatch(/mudou agora há pouco/)
+  expect(await como(y)).toEqual({ papel: 'campo', ativo: false })
 })
 
 it('link gerado sem senha quando a pessoa era de campo cai quando ela vira administradora', async () => {

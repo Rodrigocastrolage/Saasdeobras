@@ -5,7 +5,7 @@ import { Janela } from '@/componentes/janela'
 import { Cabecalho, Status } from '@/componentes/pecas'
 import { PerfilAcesso, SuaSenha } from '@/componentes/perfil-acesso'
 import { sistema } from '@/lib/banco'
-import { PAPEIS, type Papel } from '@/lib/permissoes'
+import { ganhaAcesso, PAPEIS, type Papel } from '@/lib/permissoes'
 import { exigir } from '@/lib/sessao'
 
 export const metadata: Metadata = { title: 'Equipe' }
@@ -14,7 +14,7 @@ const ACOES: Record<string, string> = {
   login: 'Entrou', login_falhou: 'Errou a senha', cadastro: 'Criou a empresa', senha_trocada: 'Trocou a senha', senha_redefinida: 'Redefiniu a senha',
   convite: 'Convidou', convite_aceito: 'Aceitou o convite', convite_cancelado: 'Cancelou convite', link_de_senha: 'Gerou link de senha', acesso_alterado: 'Mudou acesso', copia: 'Baixou a cópia dos dados',
 }
-const perfis = Object.entries(PAPEIS).map(([k, p]): [string, string] => [k, p.nome])
+const perfis = Object.entries(PAPEIS).map(([k, p]): [Papel, string] => [k as Papel, p.nome])
 
 export default async function Equipe() {
   const u = await exigir('equipe')
@@ -38,7 +38,7 @@ export default async function Equipe() {
                   <input type="hidden" name="usuario_id" value={p.id} />
                   <PerfilAcesso key={`${p.papel}${p.ativo}`} perfis={perfis} atual={p.papel} ativo={p.ativo} />
                 </Formulario>
-                {p.ativo && <Formulario acao={linkDeSenha} botao="Gerar link para trocar a senha" tipo="discreto"><input type="hidden" name="usuario_id" value={p.id} />{p.papel === 'admin' && <SuaSenha />}</Formulario>}
+                {p.ativo && <Formulario acao={linkDeSenha} botao="Gerar link para trocar a senha" tipo="discreto"><input type="hidden" name="usuario_id" value={p.id} />{ganhaAcesso({ papel: p.papel, ativo: true }) && <SuaSenha />}</Formulario>}
               </Janela>}
             </li>))}</ul>
           {convites.length > 0 && <><h2>Convites em aberto</h2><ul className="pessoas">{convites.map((c) => (

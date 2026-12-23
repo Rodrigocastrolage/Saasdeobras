@@ -15,5 +15,10 @@ const REGRAS = {
   campo: ['admin', 'engenheiro', 'campo'], // diário, consumo e perda
 } as const satisfies Record<string, readonly Papel[]>
 
+const FORCA: Record<Papel, number> = { campo: 0, engenheiro: 1, admin: 2 }
+/** Engenheiro vê o dinheiro e administrador vê tudo: chegar a um deles, vindo de menos ou de bloqueado, pede a senha de quem libera. */
+export const ganhaAcesso = (novo: { papel: Papel; ativo: boolean }, antes?: { papel: Papel; ativo: boolean }) =>
+  novo.ativo && FORCA[novo.papel] > (antes?.ativo ? FORCA[antes.papel] : 0)
+
 export type Permissao = keyof typeof REGRAS
 export const pode = (u: { papel: Papel }, p: Permissao) => (REGRAS[p] as readonly Papel[]).includes(u.papel)
