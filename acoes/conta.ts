@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { sistema } from '@/lib/banco'
 import { CADASTRO_FECHADO, cadastroAberto } from '@/lib/cadastro'
 import { CONVITE_VALIDO } from '@/lib/convites'
+import { bancoCheio, CONTA_NOVA } from '@/lib/conta-nova'
 import { recusaDaSenha } from '@/lib/confirmar-senha'
 import { gravarSenha } from '@/lib/credencial'
 import { conferirSenha, FilaCheia, gerarHash, hashToken, novoToken, problemaNaSenha } from '@/lib/senha'
@@ -62,11 +63,16 @@ export async function cadastrar(_: Estado, fd: FormData): Promise<Estado> {
   if (fraca) return { erro: fraca }
   const ip = await ipCliente()
   if (!(await dentroDoLimite(`cadastro:${ip}`, ip === 'sem-ip' ? 100 : 5, 3600))) return { erro: 'Muitos cadastros seguidos. Tente mais tarde.' }
+  // Quem troca de IP a cada conta para aqui, e o banco nunca enche com conta nova.
+  if (!(await dentroDoLimite('cadastro-dia', CONTA_NOVA.cadastrosPorDia, 86_400)) || (await sistema(bancoCheio))) {
+    console.error('[cadastro] fechado pelo teto do dia ou pelo tamanho do banco')
+    return { erro: 'O cadastro está cheio por hoje. Tente de novo amanhã.' }
+  }
 
   const hash = await seHouverVaga(gerarHash(d.senha))
   if (!hash) return { erro: OCUPADO }
   const uid = await sistema(async (q) => {
-    const [e] = await q('insert into empresas (nome) values ($1) returning id', [d.empresa])
+    const [e] = await q('insert into empresas (nome, conta_nova) values ($1, exists (select 1 from empresas)) returning id', [d.empresa])
     const [u] = await q(
       `insert into usuarios (empresa_id, nome, email, senha_hash, papel) values ($1,$2,$3,$4,'admin')
        on conflict (email) do nothing returning id`, [e.id, d.nome, d.email, hash])
@@ -145,7 +151,8 @@ export async function linkDeSenha(_: Estado, fd: FormData): Promise<Estado> {
   if (d.usuario_id === u.id) return { erro: 'Para mudar a sua própria senha, use a página Conta.' }
   const [p] = await sistema((q) => q('select papel from usuarios where id = $1 and empresa_id = $2 and ativo', [d.usuario_id, u.empresa_id]))
   if (!p) return { erro: 'Pessoa não encontrada.' }
-  const recusa = ganhaAcesso({ papel: p.papel, ativo: true }) && (await recusaDaSenha(u, d.senha, 'ao gerar link de senha'))
+  // Vale até para campo: a conta tomada pelo link subiria junto numa promoção futura.
+  const recusa = await recusaDaSenha(u, d.senha, 'ao gerar link de senha')
   if (recusa) return { erro: recusa.erro }
   const token = novoToken()
   const alvo = await sistema(async (q) => {
@@ -172,6 +179,9 @@ export async function alterarMembro(_: Estado, fd: FormData): Promise<Estado> {
   const promove = ganhaAcesso({ papel: d.papel, ativo: d.ativo === 'sim' }, { papel: p.papel, ativo: p.ativo })
   const recusa = promove && (await recusaDaSenha(u, d.senha, `ao dar acesso de ${d.papel}`))
   if (recusa) return { erro: recusa.erro }
+  if (d.papel === p.papel && (d.ativo === 'sim') === p.ativo) return { ok: 'Acesso atualizado.' } // nada muda, nada grava
+  // Tirar acesso nunca espera; o resto tem limite, senão ligar e desligar sem parar encheria o registro.
+  if ((promove || !p.ativo) && !(await dentroDoLimite(`acesso:${u.empresa_id}`, 60, 3600))) return { erro: 'Muitas mudanças seguidas. Tente mais tarde.' }
   const achou = await sistema(async (q) => {
     // Um de cada vez, conferindo de novo: dois administradores se rebaixando juntos deixariam a empresa sem nenhum.
     await q('select 1 from empresas where id = $1 for no key update', [u.empresa_id])
@@ -202,8 +212,8 @@ export async function cancelarConvite(_: Estado, fd: FormData): Promise<Estado> 
   const { d, erro } = ler(z.object({ email }), fd)
   if (!d) return { erro }
   await sistema(async (q) => {
-    await q('delete from convites where empresa_id = $1 and email = $2 and usuario_id is null', [u.empresa_id, d.email])
-    await auditar(q, u, 'convite_cancelado', d.email)
+    const fora = await q('delete from convites where empresa_id = $1 and email = $2 and usuario_id is null returning 1', [u.empresa_id, d.email])
+    if (fora.length) await auditar(q, u, 'convite_cancelado', d.email) // repetir não enche o registro
   })
   revalidatePath('/app/equipe')
   return { ok: 'Convite cancelado.' }

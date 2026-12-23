@@ -39,13 +39,13 @@ it('convidar administrador ou engenheiro pede a senha; campo, não', async () =>
   expect(await sistema((q) => q(`select detalhe from auditoria where empresa_id = $1 and acao = 'login_falhou'`, [empresa]))).toEqual([{ detalhe: 'ao convidar admin' }])
 })
 
-it('link de senha de administrador ou engenheiro pede a senha; de campo, não', async () => {
+it('link de senha pede a senha, até para campo', async () => {
   const outro = await pessoa('admin'), eng = await pessoa('engenheiro'), campo = await pessoa('campo')
   const link = (u: Usuario, senha?: string) => linkDeSenha(null, f({ usuario_id: u.id, ...(senha ? { senha } : {}) }))
-  for (const x of [outro, eng]) expect((await link(x))?.erro).toMatch(PEDE)
+  for (const x of [outro, eng, campo]) expect((await link(x))?.erro).toMatch(PEDE)
   expect(await convites()).toBe(0)
   expect((await link(outro, SENHA))?.link).toBeTruthy()
-  expect((await link(campo))?.link).toBeTruthy()
+  expect((await link(campo, SENHA))?.link).toBeTruthy()
 })
 
 it('promover ou desbloquear administrador pede a senha; bloquear e rebaixar são na hora', async () => {
@@ -82,9 +82,9 @@ it('perfil que muda depois da senha conferida não é gravado por cima, nem ganh
   expect(await como(y)).toEqual({ papel: 'campo', ativo: false })
 })
 
-it('link gerado sem senha quando a pessoa era de campo cai quando ela vira administradora', async () => {
+it('link gerado quando a pessoa era de campo cai quando ela vira administradora', async () => {
   const campo = await pessoa('campo')
-  const link = (await linkDeSenha(null, f({ usuario_id: campo.id })))!.link!
+  const link = (await linkDeSenha(null, f({ usuario_id: campo.id, senha: SENHA })))!.link!
   expect((await mudar(campo, 'admin', 'sim', SENHA))?.ok).toBeTruthy()
   expect((await aceitarConvite(null, f({ token: link.split('/').pop()!, senha: 'outra laje na quarta' })))?.erro).toMatch(/venceu/)
 })
@@ -95,6 +95,14 @@ it('as telas somam as tentativas, e na oitava nem a senha certa passa', async ()
   expect((await mudar(campo, 'admin', 'sim', SENHA))?.erro).toMatch(/15 minutos/)
   expect(await como(campo)).toEqual({ papel: 'campo', ativo: true })
   expect((await mudar(outro, 'admin', 'nao'))?.ok).toBeTruthy() // bloquear alguém nunca fica preso
+})
+
+it('senha certa não gasta tentativa, e não perdoa as erradas', async () => {
+  const convite = (senha: string) => convidar(null, f({ email: `lim${++n}@teste.com`, papel: 'engenheiro', senha }))
+  for (let i = 0; i < 7; i++) await convite('errada')
+  for (let i = 0; i < 10; i++) expect((await convite(SENHA))?.link, String(i)).toBeTruthy()
+  expect((await convite('errada'))?.erro).toMatch(/não confere/)
+  expect((await convite(SENHA))?.erro).toMatch(/15 minutos/)
 })
 
 it('pessoa de outra empresa não é achada, nem gasta tentativa', async () => {

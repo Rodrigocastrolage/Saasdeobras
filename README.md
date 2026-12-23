@@ -31,7 +31,7 @@ Para ligar o assistente, copie `.env.example` para `.env.local` e preencha `OPEN
 
 1. Crie um Postgres (Supabase, Neon ou outro) e rode `DATABASE_URL=... npm run migrar`.
 2. Na hospedagem (Vercel, por exemplo), configure `DATABASE_URL`, `OPENAI_API_KEY` e `APP_URL`. Fora da Vercel, defina também `CABECALHO_IP`. Para os avisos no celular, `VAPID_PRIVATE_KEY` e `CRON_SECRET` (veja `.env.example`); fora da Vercel, agende uma chamada diária a `/api/avisos/disparar` com `Authorization: Bearer <CRON_SECRET>`.
-3. O cadastro de empresa nova começa fechado. Para abrir, defina `CADASTRO_ABERTO=sim` e publique de novo. Com o banco vazio, abra para criar a primeira conta, feche depois e confira se não entrou empresa estranha. Endereços de versões antigas guardam a configuração da época: mantenha a proteção de deploy da Vercel ligada.
+3. O cadastro de empresa nova começa fechado. Para abrir, defina `CADASTRO_ABERTO=sim` e publique de novo. Conta criada pelo site nasce com limites de obras, fotos e IA (`lib/conta-nova.ts`); para liberar uma, `update empresas set conta_nova = false where id = '...'`. Com o banco vazio, abra para criar a primeira conta, feche depois e confira se não entrou empresa estranha. Endereços de versões antigas guardam a configuração da época: mantenha a proteção de deploy da Vercel ligada.
 4. Publique. É obrigatório usar HTTPS: o login não funciona sem ele.
 
 A cada versão com migração nova, rode `npm run migrar` antes de publicar.

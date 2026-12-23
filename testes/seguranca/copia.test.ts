@@ -43,7 +43,7 @@ beforeAll(async () => {
   await comEmpresa(a, (q) => criarObraExemplo(q))
   await comEmpresa(b, (q) => q(`insert into obras (nome, inicio, fim_previsto, orcamento_centavos) values ('SEGREDO DE B','2026-01-01','2027-01-01',1)`))
 })
-beforeEach(() => sistema((q) => q(`delete from limites where chave like 'copia:%' or chave like 'senha:%'`)))
+beforeEach(() => sistema((q) => q(`delete from limites where chave = any($1::text[])`, [[a, b].flatMap((x) => [`copia:${x.empresa_id}`, `senha:${x.id}`])])))
 
 it('só administrador baixa, só os dados da própria empresa, e a saída fica registrada', async () => {
   s.u = null; expect((await pedir()).status).toBe(401)

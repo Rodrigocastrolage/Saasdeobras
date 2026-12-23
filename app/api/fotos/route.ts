@@ -1,6 +1,7 @@
 import { limparJpeg } from '@/lib/arquivo'
 import { comEmpresa } from '@/lib/banco'
 import { lerCorpo } from '@/lib/corpo'
+import { contaNovaSemEspaco, freioContaNova, SEM_ESPACO, semEspacoParaFoto } from '@/lib/conta-nova'
 import { dentroDoLimite } from '@/lib/limites'
 import { mesmaOrigem } from '@/lib/origem'
 import { ehUuid } from '@/lib/obra'
@@ -22,6 +23,8 @@ export async function POST(req: Request) {
   if (!bruto) return erro('Foto grande demais (máximo 3 MB).', 413)
   const dados = limparJpeg(bruto) // a tela sempre converte para JPEG; outro formato traria GPS sem limpeza
   if (!dados) return erro('Não deu para ler essa foto. Tente outra.', 415)
+  const freio = await freioContaNova(u.empresa_id, 'fotos', dados.length)
+  if (freio) return erro(freio, 429) // a fila do aparelho guarda e tenta de novo depois
   return comEmpresa(u, async (q) => {
     const [d] = await q('select id from diarios where id = $1 for update', [diario])
     if (!d) return erro('Diário não encontrado.', 404)
@@ -29,6 +32,9 @@ export async function POST(req: Request) {
     if (ja) return Response.json({ id: ja.id })
     const [c] = await q('select count(*) as n from fotos where diario_id = $1', [diario])
     if (c.n >= 12) return erro('Cada dia aceita até 12 fotos.', 409)
+    if (await contaNovaSemEspaco(q)) return erro(SEM_ESPACO, 429)
+    const cheio = await semEspacoParaFoto(q, dados.length)
+    if (cheio) return erro(cheio, 409)
     const [f] = await q('insert into fotos (id, diario_id, mime, dados) values ($4,$1,$2,$3) on conflict (id) do nothing returning id', [diario, 'image/jpeg', dados, foto])
     if (!f) return erro('Foto inválida.', 409)
     return Response.json({ id: f.id })

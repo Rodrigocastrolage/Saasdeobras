@@ -5,6 +5,7 @@ import { MAX_CONTAS } from '@/lib/avisos'
 import type { Consulta } from '@/lib/banco'
 import { conferirTeto, criarBoleto, existe, obraDoMaterial, registrarCompra } from '@/lib/compras'
 import { INTERVALOS, vencimentos } from '@/lib/contas'
+import { CONTA_NOVA, contaNova } from '@/lib/conta-nova'
 import { MAX_PROPOSTAS } from '@/lib/cotacao'
 import { abertosPorPessoa } from '@/lib/equipe-obra'
 import { data as fmtData, dinheiro, lerNumero, numero, plural } from '@/lib/formato'
@@ -70,7 +71,7 @@ export async function excluirConta(_: Estado, fd: FormData) {
     const c = await contaAberta(q, d.conta_id, true)
     const l = await q('delete from contas where obra_id = $1 and pago_em is null and (id = $2 or ($3 and grupo = $4 and parcela > $5)) returning id', [c.obra_id, c.id, d.seguintes === 'sim', c.grupo, c.parcela])
     return { ok: `${plural(l.length, 'conta excluída', 'contas excluídas')}.` }
-  })
+  }, { apaga: true })
 }
 
 // ---------- Mão de obra ----------
@@ -100,13 +101,17 @@ export async function excluirTrabalhador(_: Estado, fd: FormData) {
     if (p) throw new ErroUsuario('Essa pessoa já tem presença ou vale lançado. Desmarque “Trabalha nesta obra” para ela sair da lista.')
     await q('delete from trabalhadores where id = $1', [d.trabalhador_id])
     return { ok: 'Pessoa excluída.' }
-  })
+  }, { apaga: true })
 }
 
 /** Campos t_<id da pessoa>: '' (faltou), '0.5' ou '1'. Quem é de campo marca, mas não vê a diária. */
 export async function marcarPresenca(_: Estado, fd: FormData) {
   return executar('campo', z.object({ obra_id: id, data: dataPassada }).catchall(z.string().max(100)), fd, async (q, d) => {
     const pessoas = await q<{ id: string; nome: string; diaria_centavos: number }>('select id, nome, diaria_centavos from trabalhadores where obra_id = $1 order by id for update', [d.obra_id])
+    if (await contaNova(q)) {
+      const [{ n }] = await q('select count(*) as n from presencas')
+      if (n + pessoas.length > CONTA_NOVA.presencas) throw new ErroUsuario(`Conta nova guarda até ${numero(CONTA_NOVA.presencas)} presenças. Exclua uma obra que não usa mais.`)
+    }
     const antes = await q<{ trabalhador_id: string; dias: number; lancamento_id: string | null }>('select trabalhador_id, dias, lancamento_id from presencas where obra_id = $1 and data = $2', [d.obra_id, d.data])
     let presentes = 0
     for (const p of pessoas) {
@@ -150,7 +155,7 @@ export async function pagarDiarias(_: Estado, fd: FormData) {
     const maior = esperam.length ? `O vale é maior que as diárias até essa data: ${esperam.slice(0, 5).join(', ')}${esperam.length > 5 ? ` e mais ${esperam.length - 5}` : ''}. Fica para o próximo pagamento.` : undefined
     if (!n) throw new ErroUsuario(maior ?? 'Não há diária em aberto até essa data.')
     return { ok: `${total ? `${dinheiro(total)} lançados em Dinheiro` : 'Diárias quitadas'}, para ${plural(n, 'pessoa', 'pessoas')}.${descontado ? ` Vales descontados: ${dinheiro(descontado)}.` : ''}`, alerta: maior }
-  })
+  }, { pesoKB: fd.get('trabalhador_id') === 'todos' ? 200 : 40 }) // regrava cada dia em aberto
 }
 
 /** Adiantamento: sai do caixa hoje e é descontado no próximo pagamento de diárias. */
@@ -178,7 +183,7 @@ export async function desfazerPagamento(_: Estado, fd: FormData) {
       await q('update vales set acerto_id = null where acerto_id = $1', [d.lancamento_id])
     } else await existe(q('delete from lancamentos where id = $1 returning id', [d.lancamento_id]))
     return { ok: 'Pagamento desfeito. Os dias e os vales voltaram a ficar em aberto.' }
-  })
+  }, { apaga: true })
 }
 
 export async function criarEmpreita(_: Estado, fd: FormData) {
@@ -204,7 +209,7 @@ export async function excluirEmpreita(_: Estado, fd: FormData) {
   return executar('financeiro', z.object({ empreita_id: id }), fd, async (q, d) => {
     await existe(q('delete from empreitas where id = $1 returning id', [d.empreita_id]))
     return { ok: 'Empreita excluída. Os pagamentos feitos continuam em Dinheiro.' }
-  })
+  }, { apaga: true })
 }
 
 // ---------- Cotações ----------
@@ -269,7 +274,7 @@ export async function excluirProposta(_: Estado, fd: FormData) {
   return executar('financeiro', z.object({ proposta_id: id }), fd, async (q, d) => {
     await existe(q('delete from propostas where id = $1 returning id', [d.proposta_id]))
     return { ok: 'Loja excluída da cotação.' }
-  })
+  }, { apaga: true })
 }
 
 export async function excluirCotacao(_: Estado, fd: FormData) {
@@ -277,7 +282,7 @@ export async function excluirCotacao(_: Estado, fd: FormData) {
     const [c] = await q<{ obra_id: string }>('delete from cotacoes where id = $1 returning obra_id', [d.cotacao_id])
     if (!c) throw new ErroUsuario('Cotação não encontrada.')
     return { ir: `/app/obras/${c.obra_id}/cotacoes` }
-  })
+  }, { apaga: true })
 }
 
 /** Campos i_<id do item> marcados viram compra. O frete é dividido entre eles, na proporção do valor. */

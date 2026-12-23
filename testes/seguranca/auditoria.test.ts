@@ -53,19 +53,19 @@ it('ataque de várias máquinas à mesma conta ainda é barrado', async () => {
 }, 60_000)
 
 it('IP bloqueado não cria linha nova, e a faxina apaga só o que venceu', async () => {
-  const linhas = async () => (await sistema((q) => q('select count(*) as n from limites')))[0].n
+  const linhas = async () => (await sistema((q) => q('select count(*) as n from limites where chave not like \'%-nova%\' and chave not like \'senha:%\' and chave not like \'cadastro%\'')))[0].n
   s.ip = '7.7.7.7'
   for (let i = 0; i < 60; i++) await login(`x${i}@nada.com`, 'x')
   const antes = await linhas()
   for (let i = 0; i < 20; i++) expect((await login(`y${i}@nada.com`, 'x'))?.erro).toMatch(/Muitas tentativas/)
   expect(await linhas()).toBe(antes)
   await sistema(async (q) => {
-    await q('delete from limites')
+    await q(`delete from limites where chave in ('velha', 'nova')`) // só os daqui: no Postgres os outros arquivos rodam juntos
     await q(`insert into limites (chave, inicio, contagem) values ('velha', now() - interval '2 days', 9), ('nova', now() - interval '50 minutes', 9)`)
     await q(`insert into auditoria (empresa_id, acao, criado_em) values (null,'velha', now() - interval '31 days'), (null,'nova', now()), ($1,'da-empresa', now() - interval '400 days')`, [empresa])
   })
   await limparLimites()
-  expect(await sistema((q) => q('select chave from limites'))).toEqual([{ chave: 'nova' }])
+  expect(await sistema((q) => q(`select chave from limites where chave in ('velha', 'nova')`))).toEqual([{ chave: 'nova' }])
   expect((await sistema((q) => q(`select acao from auditoria where acao in ('velha','nova','da-empresa') order by acao`))).map((l) => l.acao)).toEqual(['da-empresa', 'nova'])
 }, 60_000)
 

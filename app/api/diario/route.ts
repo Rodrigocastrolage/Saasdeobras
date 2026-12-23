@@ -1,5 +1,6 @@
 import { revalidatePath } from 'next/cache'
 import { comEmpresa } from '@/lib/banco'
+import { contaNovaSemEspaco, freioContaNova, SEM_ESPACO } from '@/lib/conta-nova'
 import { lerCorpo } from '@/lib/corpo'
 import { diarioEnviado } from '@/lib/diario'
 import { dentroDoLimite } from '@/lib/limites'
@@ -23,9 +24,12 @@ export async function POST(req: Request) {
   const v = diarioEnviado.safeParse(bruto)
   if (!v.success) return erro(v.error.issues[0].message, 400)
   const d = v.data
+  const freio = await freioContaNova(u.empresa_id, 'dados', Buffer.byteLength(d.atividades + d.ocorrencias))
+  if (freio) return erro(freio, 429)
   const r = await comEmpresa(u, async (q) => {
     const [obra] = await q('select 1 from obras where id = $1', [d.obra_id])
     if (!obra) return erro('Essa obra não existe mais.', 404)
+    if (await contaNovaSemEspaco(q)) return erro(SEM_ESPACO, 429)
     const [novo] = await q(`insert into diarios (id, obra_id, data, clima_manha, clima_tarde, praticavel, equipe, atividades, ocorrencias) values ($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict do nothing returning id`,
       [d.id, d.obra_id, d.data, d.clima_manha, d.clima_tarde, !d.parado, d.equipe, d.atividades, d.ocorrencias])
     if (novo) return Response.json({ id: d.id })

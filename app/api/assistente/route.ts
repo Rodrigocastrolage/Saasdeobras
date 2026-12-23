@@ -5,7 +5,7 @@ import { comEmpresa } from '@/lib/banco'
 import { buscarConversa, criarConversa, marcarFinanceira } from '@/lib/conversas'
 import { lerCorpo } from '@/lib/corpo'
 import { data } from '@/lib/formato'
-import { codigoAnonimo, erroParaLog, explicarErroIA, ferramentas, iaLigada, INSTRUCOES, LIMITE_DIARIO, MODELO } from '@/lib/ia'
+import { codigoAnonimo, erroParaLog, explicarErroIA, ferramentas, iaLigada, INSTRUCOES, MODELO } from '@/lib/ia'
 import { dentroDoLimite } from '@/lib/limites'
 import { buscarObra } from '@/lib/obra'
 import { mesmaOrigem } from '@/lib/origem'
@@ -39,8 +39,8 @@ export async function POST(req: Request) {
   if (!(await dentroDoLimite(`ia:${u.id}`, 10, 60))) return erro('Muitas perguntas seguidas. Espere um minuto.', 429)
   const { pergunta, obra_id } = corpo.data
 
-  const dia = await reservarUso(u.empresa_id)
-  if (!dia) return erro(`Sua empresa usou as ${LIMITE_DIARIO} perguntas de hoje. Amanhã libera de novo.`, 429)
+  const { dia, recusa } = await reservarUso(u.empresa_id)
+  if (recusa !== undefined) return erro(recusa, 429)
 
   const preparo = await comEmpresa(u, async (q) => {
     const obra = obra_id ? await buscarObra(q, obra_id) : null

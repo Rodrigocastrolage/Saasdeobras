@@ -35,7 +35,7 @@ export async function criarExemplo(_: Estado, fd: FormData) {
   return executar('obras', z.object({}), fd, async (q) => {
     await conferirObras(q)
     return { ir: `/app/obras/${await criarObraExemplo(q)}` }
-  })
+  }, { pesoKB: 40 })
 }
 
 export async function editarObra(_: Estado, fd: FormData) {
@@ -63,7 +63,7 @@ export async function excluirObra(_: Estado, fd: FormData) {
     if (d.confirmacao.trim() !== o.nome) throw new ErroUsuario('O nome digitado não confere com o da obra.')
     await q('delete from obras where id = $1', [d.obra_id])
     return { ir: '/app' }
-  })
+  }, { apaga: true })
 }
 
 // ---------- Cronograma ----------
@@ -102,7 +102,7 @@ export async function excluirEtapa(_: Estado, fd: FormData) {
     if (!e) throw new ErroUsuario('Etapa não encontrada.')
     await registrarProgresso(q, e.obra_id, true)
     return { ok: 'Etapa excluída.' }
-  })
+  }, { apaga: true })
 }
 
 // ---------- Materiais ----------
@@ -134,7 +134,7 @@ export async function excluirMaterial(_: Estado, fd: FormData) {
     if (m.n) throw new ErroUsuario('Esse material já tem compra ou uso lançado. Exclua os lançamentos antes.')
     await existe(q('delete from materiais where id = $1 returning id', [d.material_id]))
     return { ok: 'Material excluído.' }
-  })
+  }, { apaga: true })
 }
 
 export async function lancarCompra(_: Estado, fd: FormData) {
@@ -230,7 +230,7 @@ export async function excluirMovimento(_: Estado, fd: FormData) {
     if (m.boleto_id) await descontarDoBoleto(q, m.boleto_id, m.total_centavos)
     await q('delete from movimentos where id = $1', [d.movimento_id])
     return { ok: 'Lançamento excluído.' }
-  })
+  }, { apaga: true })
 }
 
 export async function adicionarCalculados(_: Estado, fd: FormData) {
@@ -277,7 +277,7 @@ export async function excluirLancamento(_: Estado, fd: FormData) {
     await q('update contas set pago_em = null where lancamento_id = $1', [d.lancamento_id])
     await existe(q('delete from lancamentos where id = $1 returning id', [d.lancamento_id]))
     return { ok: 'Lançamento excluído.' }
-  })
+  }, { apaga: true })
 }
 
 // ---------- Diário ----------
@@ -286,5 +286,5 @@ export async function excluirDiario(_: Estado, fd: FormData) {
     // Quem é de campo só apaga o que escreveu; o diário é documento da obra.
     await existe(q('delete from diarios where id = $1 and ($2 or autor_id = $3) returning id', [d.diario_id, u.papel !== 'campo', u.id]))
     return { ok: 'Diário excluído.' }
-  })
+  }, { apaga: true })
 }

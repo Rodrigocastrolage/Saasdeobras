@@ -133,7 +133,7 @@ describe('regras do código', () => {
   })
   it('sistema() (acesso irrestrito) só nos arquivos conhecidos', () => {
     const usam = codigo.filter(([, t]) => /\bsistema\(/.test(t)).map(([f]) => f).sort()
-    expect(usam).toEqual(['acoes/conta.ts', 'app/(conta)/convite/[token]/page.tsx', 'app/api/avisos/route.ts', 'app/api/copia/route.ts', 'app/app/equipe/page.tsx', 'lib/confirmar-senha.ts', 'lib/limites.ts', 'lib/push.ts', 'lib/sessao.ts', 'lib/uso.ts'])
+    expect(usam).toEqual(['acoes/conta.ts', 'app/(conta)/convite/[token]/page.tsx', 'app/api/avisos/route.ts', 'app/api/copia/route.ts', 'app/app/equipe/page.tsx', 'lib/confirmar-senha.ts', 'lib/conta-nova.ts', 'lib/limites.ts', 'lib/push.ts', 'lib/sessao.ts', 'lib/uso.ts'])
   })
 })
 

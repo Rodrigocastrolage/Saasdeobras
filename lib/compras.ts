@@ -1,5 +1,6 @@
 import type { Consulta } from '@/lib/banco'
 import { ErroUsuario } from '@/lib/acao'
+import { CONTA_NOVA, contaNova } from '@/lib/conta-nova'
 import { numero } from '@/lib/formato'
 import { explicarVariacao, type Compra } from '@/lib/previsao'
 
@@ -18,7 +19,9 @@ export const MAX_MATERIAIS = 2000
 export const MAX_EQUIPAMENTOS = 500
 const MAX_OBRAS = 300
 export async function conferirObras(q: Consulta) {
+  await q(`select pg_advisory_xact_lock(hashtext('obras'), hashtext(app_empresa()::text))`) // juntos, dois pedidos veriam a mesma contagem
   const [{ n }] = await q('select count(*) as n from obras')
+  if (n >= CONTA_NOVA.obras && (await contaNova(q))) throw new ErroUsuario(`Conta nova tem até ${CONTA_NOVA.obras} obras, contando a de exemplo. Exclua uma para cadastrar outra.`)
   if (n >= MAX_OBRAS) throw new ErroUsuario(`A empresa chegou ao limite de ${numero(MAX_OBRAS)} obras. Exclua as que não usa mais.`)
 }
 

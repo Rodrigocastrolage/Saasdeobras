@@ -118,5 +118,5 @@ export async function excluirFerramenta(_: Estado, fd: FormData) {
   return executar('financeiro', z.object({ equipamento_id: id }), fd, async (q, d) => {
     await existe(q('delete from equipamentos where id = $1 returning id', [d.equipamento_id]))
     return { ok: 'Excluído. O que já foi lançado em Dinheiro ou Contas continua lá.' }
-  })
+  }, { apaga: true })
 }

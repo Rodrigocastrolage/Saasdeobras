@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { ganhaAcesso, type Papel } from '@/lib/permissoes'
 
-export const SuaSenha = () => <label className="toda">Sua senha<input name="senha" type="password" autoComplete="current-password" required maxLength={200} /><small>Este perfil vê o dinheiro das obras, por isso pedimos a sua.</small></label>
+export const SuaSenha = () => <label className="toda">Sua senha<input name="senha" type="password" autoComplete="current-password" required maxLength={200} /><small>Para confirmar que é você.</small></label>
 
 /** Perfil (e acesso, quando a pessoa já existe). A senha só aparece se a escolha dá mais acesso do que a pessoa já tinha. */
 export function PerfilAcesso({ perfis, atual, ativo }: { perfis: [Papel, string][]; atual: Papel; ativo?: boolean }) {

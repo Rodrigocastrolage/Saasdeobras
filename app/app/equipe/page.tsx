@@ -5,7 +5,7 @@ import { Janela } from '@/componentes/janela'
 import { Cabecalho, Status } from '@/componentes/pecas'
 import { PerfilAcesso, SuaSenha } from '@/componentes/perfil-acesso'
 import { sistema } from '@/lib/banco'
-import { ganhaAcesso, PAPEIS, type Papel } from '@/lib/permissoes'
+import { PAPEIS, type Papel } from '@/lib/permissoes'
 import { exigir } from '@/lib/sessao'
 
 export const metadata: Metadata = { title: 'Equipe' }
@@ -38,7 +38,7 @@ export default async function Equipe() {
                   <input type="hidden" name="usuario_id" value={p.id} />
                   <PerfilAcesso key={`${p.papel}${p.ativo}`} perfis={perfis} atual={p.papel} ativo={p.ativo} />
                 </Formulario>
-                {p.ativo && <Formulario acao={linkDeSenha} botao="Gerar link para trocar a senha" tipo="discreto"><input type="hidden" name="usuario_id" value={p.id} />{ganhaAcesso({ papel: p.papel, ativo: true }) && <SuaSenha />}</Formulario>}
+                {p.ativo && <Formulario acao={linkDeSenha} botao="Gerar link para trocar a senha" tipo="discreto"><input type="hidden" name="usuario_id" value={p.id} /><SuaSenha /></Formulario>}
               </Janela>}
             </li>))}</ul>
           {convites.length > 0 && <><h2>Convites em aberto</h2><ul className="pessoas">{convites.map((c) => (

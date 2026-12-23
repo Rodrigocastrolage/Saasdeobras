@@ -2,7 +2,7 @@ import { ehPdf, ehXml, tipoDeImagem } from '@/lib/arquivo'
 import { comEmpresa } from '@/lib/banco'
 import { lerCorpo } from '@/lib/corpo'
 import { data } from '@/lib/formato'
-import { erroParaLog, explicarErroIA, iaLigada, LIMITE_DIARIO } from '@/lib/ia'
+import { erroParaLog, explicarErroIA, iaLigada } from '@/lib/ia'
 import { dentroDoLimite } from '@/lib/limites'
 import { decodificarXml, lerNotaXml, NotaInvalida, sugerirMateriais, type MaterialDaObra, type NotaLida, type NotaParaConferir } from '@/lib/nota'
 import { lerNotaComIA, montarNota } from '@/lib/nota-ia'
@@ -34,8 +34,8 @@ export async function POST(req: Request) {
     const imagem = tipoDeImagem(dados)
     if (imagem || ehPdf(dados)) {
       if (!iaLigada()) return erro('Ler foto e PDF ainda não foi ligado: falta a chave da IA no servidor. O arquivo XML da nota já funciona.', 503)
-      const dia = await reservarUso(u.empresa_id)
-      if (!dia) return erro(`Sua empresa usou as ${LIMITE_DIARIO} consultas à IA de hoje. O arquivo XML da nota continua funcionando.`, 429)
+      const { dia, recusa } = await reservarUso(u.empresa_id)
+      if (recusa !== undefined) return erro(`${recusa} O arquivo XML da nota continua funcionando.`, 429)
       const { uso, cortada, bruta } = await lerNotaComIA(dados, imagem ?? 'application/pdf', u.id, req.signal)
       await somarTokens(u.empresa_id, dia, uso.entrada, uso.saida)
       if (cortada) return erro('Essa nota é longa demais para ler por foto ou PDF. Use o arquivo XML ou envie uma página por vez.', 422)

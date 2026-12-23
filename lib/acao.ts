@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { comEmpresa, type Consulta } from '@/lib/banco'
+import { contaNovaSemEspaco, freioContaNova, SEM_ESPACO } from '@/lib/conta-nova'
 import { pode, type Permissao, type Usuario } from '@/lib/permissoes'
 import { usuarioAtual } from '@/lib/sessao'
 import { lerNumero, somarDias } from '@/lib/formato'
@@ -21,15 +22,26 @@ export const semDados = (e: unknown) => {
 export async function executar<S extends z.ZodType>(
   permissao: Permissao, esquema: S, fd: FormData,
   fn: (q: Consulta, d: z.infer<S>, u: Usuario) => Promise<{ ok?: string; alerta?: string; ir?: string } | void>,
+  // apaga: passa mesmo com o espaço da conta nova esgotado, é como ela abre lugar. pesoKB: ação de formulário pequeno que grava muito.
+  { apaga = false, pesoKB = 0 } = {},
 ): Promise<Estado> {
   const u = await usuarioAtual()
   if (!u) redirect('/entrar')
   if (!pode(u, permissao)) return { erro: 'Seu perfil não tem permissão para isso.' }
   const v = esquema.safeParse(Object.fromEntries(fd))
   if (!v.success) return { erro: v.error.issues[0].message }
+  if (!apaga) {
+    let bytes = (pesoKB * 1024) / 3 // o freio triplica
+    for (const [campo, x] of fd) bytes += 64 + campo.length + (typeof x === 'string' ? Buffer.byteLength(x) : x.size) // um campo pode virar uma linha
+    const freio = await freioContaNova(u.empresa_id, 'dados', bytes)
+    if (freio) return { erro: freio }
+  }
   let r
   try {
-    r = await comEmpresa(u, (q) => fn(q, v.data, u))
+    r = await comEmpresa(u, async (q) => {
+      if (!apaga && (await contaNovaSemEspaco(q))) throw new ErroUsuario(SEM_ESPACO)
+      return fn(q, v.data, u)
+    })
   } catch (e) {
     if (e instanceof ErroUsuario) return { erro: e.message }
     const codigo = (e as { code?: string }).code
