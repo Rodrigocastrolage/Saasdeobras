@@ -5,6 +5,7 @@ import { LigarAvisos, Sair } from '@/componentes/avisos'
 import { Copia } from '@/componentes/copia'
 import { Formulario } from '@/componentes/formulario'
 import { Cabecalho } from '@/componentes/pecas'
+import { LinksTextos } from '@/componentes/textos'
 import { chavePublica } from '@/lib/push'
 import { hoje } from '@/lib/formato'
 import { PAPEIS, pode } from '@/lib/permissoes'
@@ -34,6 +35,7 @@ export default async function Conta() {
           <Copia nome={`obra-certa-${hoje()}.xlsx`} email={u.email} /></section>}
         {chave && <section id="avisos" className="folha"><h2>Avisos no celular</h2><LigarAvisos usuario={u.id} chave={chave} /></section>}
       </div>
+      <p className="suave pequeno"><LinksTextos /></p>
     </>
   )
 }

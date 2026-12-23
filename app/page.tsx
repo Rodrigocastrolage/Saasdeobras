@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Icone, type NomeIcone } from '@/componentes/icones'
 import { Alertas, Indicador, Marca, Status } from '@/componentes/pecas'
+import { LinksTextos } from '@/componentes/textos'
 import { cadastroAberto } from '@/lib/cadastro'
 import { usuarioAtual } from '@/lib/sessao'
 
@@ -47,6 +48,7 @@ export default async function Inicio() {
           <Link className="botao" href="/cadastro">Criar conta</Link>
         </section>}
       </main>
+      <footer className="pe"><LinksTextos /></footer>
     </div>
   )
 }

@@ -318,6 +318,10 @@ a.numero { gap: .25rem; } .numero > span:first-child { font-size: .75rem; font-w
 .abertura figure { display: grid; gap: .75rem; min-width: 0; }
 .abertura .indicadores, .menor.indicadores { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 .site .botao { min-height: 46px; padding-inline: 1.25rem; font-size: .9375rem; } .site > header .botao { min-height: 40px; }
+.leitura { max-width: 70ch; padding: 1rem 0 2rem; line-height: 1.65; }
+.leitura h1 { font-size: 2rem; line-height: 2.5rem; } .leitura h2 { margin-top: 2rem; font-size: 1.125rem; } .leitura p, .leitura ul { margin-top: .75rem; }
+.leitura ul { padding-left: 1.25rem; list-style: disc; display: grid; gap: .5rem; } .leitura a { overflow-wrap: anywhere; }
+.pe { padding: 1.5rem 0 2.5rem; border-top: 1px solid var(--linha); color: var(--tinta2); font-size: .875rem; } .pe:empty { display: none; } .pe a { display: inline-block; padding: .5rem 0; }
 .modulos { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
 .modulos li { padding: 1.5rem; }
 .modulos p { color: var(--tinta2); }

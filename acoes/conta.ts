@@ -7,6 +7,7 @@ import { CADASTRO_FECHADO, cadastroAberto } from '@/lib/cadastro'
 import { CONVITE_VALIDO } from '@/lib/convites'
 import { bancoCheio, CONTA_NOVA } from '@/lib/conta-nova'
 import { recusaDaSenha } from '@/lib/confirmar-senha'
+import { responsavel, VERSAO_TEXTOS } from '@/lib/responsavel'
 import { gravarSenha } from '@/lib/credencial'
 import { conferirSenha, FilaCheia, gerarHash, hashToken, novoToken, problemaNaSenha } from '@/lib/senha'
 import { abrirSessao, auditar, fecharSessao, usuarioAtual } from '@/lib/sessao'
@@ -55,6 +56,9 @@ export async function entrar(_: Estado, fd: FormData): Promise<Estado> {
   redirect('/app')
 }
 
+/** Fica no registro qual versão dos textos a pessoa aceitou. */
+const aceite = () => (responsavel() ? `termos de ${VERSAO_TEXTOS}` : undefined)
+
 export async function cadastrar(_: Estado, fd: FormData): Promise<Estado> {
   if (!cadastroAberto()) return { erro: CADASTRO_FECHADO }
   const { d, erro } = ler(z.object({ empresa: texto('o nome da empresa'), nome: texto('seu nome'), email, senha: senhaDigitada }), fd)
@@ -77,7 +81,7 @@ export async function cadastrar(_: Estado, fd: FormData): Promise<Estado> {
       `insert into usuarios (empresa_id, nome, email, senha_hash, papel) values ($1,$2,$3,$4,'admin')
        on conflict (email) do nothing returning id`, [e.id, d.nome, d.email, hash])
     if (!u) { await q('delete from empresas where id = $1', [e.id]); return null }
-    await auditar(q, { id: u.id, empresa_id: e.id }, 'cadastro')
+    await auditar(q, { id: u.id, empresa_id: e.id }, 'cadastro', aceite())
     return u.id as string
   })
   if (!uid) return { erro: 'Não deu para criar a conta com esse e-mail. Se ela já é sua, use Entrar.' }
@@ -248,7 +252,7 @@ export async function aceitarConvite(_: Estado, fd: FormData): Promise<Estado> {
     const [n] = await q(`insert into usuarios (empresa_id, nome, email, senha_hash, papel) values ($1,$2,$3,$4,$5)
                          on conflict (email) do nothing returning id`, [k.empresa_id, d.nome, k.email, hash, k.papel])
     if (!n) return { erro: 'Esse e-mail já tem conta. Peça o convite para outro e-mail.' }
-    await auditar(q, { id: n.id, empresa_id: k.empresa_id }, 'convite_aceito')
+    await auditar(q, { id: n.id, empresa_id: k.empresa_id }, 'convite_aceito', aceite())
     return { uid: n.id }
   })
   if ('erro' in r) return r

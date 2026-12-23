@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { aceitarConvite } from '@/acoes/conta'
 import { Formulario } from '@/componentes/formulario'
+import { Aceite } from '@/componentes/textos'
 import { sistema } from '@/lib/banco'
 import { CONVITE_VALIDO } from '@/lib/convites'
 import { hashToken } from '@/lib/senha'
@@ -21,6 +22,7 @@ export default async function Convite({ params }: { params: Promise<{ token: str
             <label>E-mail<input value={c.email} readOnly autoComplete="username" /></label>
             {!c.usuario_id && <label>Seu nome<input name="nome" autoComplete="name" required maxLength={120} /></label>}
             <label>Senha<input name="senha" type="password" autoComplete="new-password" required minLength={10} /><small>Pelo menos 10 caracteres.</small></label>
+            {!c.usuario_id && <Aceite botao="Entrar na equipe" />}
           </Formulario>
         ) : <p>Este link venceu ou já foi usado. Peça um novo ao administrador da empresa.</p>}
     </>
