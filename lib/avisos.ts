@@ -3,8 +3,10 @@ import { avisosDeContas, type Conta } from '@/lib/contas'
 import { aComprar, plural } from '@/lib/formato'
 import { estoqueEmAlerta, etapasAtrasadas, type Analise, type Dica, type Etapa, type Obra } from '@/lib/previsao'
 
+/** Teto de contas por obra: a previsão de caixa lê todas as abertas. */
+export const MAX_CONTAS = 3000
 export const contasAbertas = (q: Consulta, obraId: string) =>
-  q<Conta>('select id, tipo, descricao, pessoa, valor_centavos, vencimento, ja_lancado from contas where obra_id = $1 and pago_em is null order by vencimento, criado_em, parcela limit 1000', [obraId])
+  q<Conta>(`select id, tipo, descricao, pessoa, valor_centavos, vencimento, ja_lancado from contas where obra_id = $1 and pago_em is null order by vencimento, criado_em, parcela limit ${MAX_CONTAS}`, [obraId])
 
 const ORDEM = { urgente: 0, atencao: 1, oportunidade: 2 }
 /** O que pede atenção na obra. Quem não vê dinheiro recebe só estoque e prazo, montados sem valor. */

@@ -9,9 +9,16 @@ export const existe = async (r: Promise<unknown[]>) => {
 }
 
 /** Teto por obra: sem ele, um cadastro em massa deixaria as telas lentas para todos. */
-export async function conferirTeto(q: Consulta, tabela: 'contas' | 'trabalhadores' | 'empreitas' | 'cotacoes' | 'etapas', obraId: string, teto: number, novos = 1) {
+export async function conferirTeto(q: Consulta, tabela: 'contas' | 'trabalhadores' | 'empreitas' | 'cotacoes' | 'etapas' | 'materiais', obraId: string, teto: number, novos = 1) {
   const [{ n }] = await q(`select count(*) as n from ${tabela} where obra_id = $1`, [obraId])
   if (n + novos > teto) throw new ErroUsuario(`Esta obra chegou ao limite de ${numero(teto)} registros aqui. Exclua o que não usa mais.`)
+}
+
+export const MAX_MATERIAIS = 2000
+const MAX_OBRAS = 300
+export async function conferirObras(q: Consulta) {
+  const [{ n }] = await q('select count(*) as n from obras')
+  if (n >= MAX_OBRAS) throw new ErroUsuario(`A empresa chegou ao limite de ${numero(MAX_OBRAS)} obras. Exclua as que não usa mais.`)
 }
 
 export async function obraDoMaterial(q: Consulta, materialId: string) {
@@ -34,8 +41,19 @@ export async function registrarCompra(q: Consulta, materialId: string, m: { obra
 }
 
 /** Boleto de compra já lançada: aparece em Contas, mas não soma como gasto outra vez. */
-export async function criarBoleto(q: Consulta, d: { obra_id: string; descricao: string; fornecedor: string; total: number; vencimento: string; movimento_id?: string }) {
+export async function criarBoleto(q: Consulta, d: { obra_id: string; descricao: string; fornecedor: string; total: number; vencimento: string; compras: string[] }) {
   if (d.total <= 0) return
-  await q(`insert into contas (obra_id, tipo, descricao, pessoa, categoria, valor_centavos, vencimento, grupo, ja_lancado, movimento_id) values ($1,'pagar',$2,$3,'material',$4,$5,gen_random_uuid(),true,$6)`,
-    [d.obra_id, d.descricao, d.fornecedor, d.total, d.vencimento, d.movimento_id ?? null])
+  const uma = d.compras.length === 1
+  const [c] = await q<{ id: string }>(`insert into contas (obra_id, tipo, descricao, pessoa, categoria, valor_centavos, vencimento, grupo, ja_lancado, movimento_id) values ($1,'pagar',$2,$3,'material',$4,$5,gen_random_uuid(),true,$6) returning id`,
+    [d.obra_id, d.descricao, d.fornecedor, d.total, d.vencimento, uma ? d.compras[0] : null])
+  // Várias compras num boleto: ao excluir uma, o valor dela sai dele (descontarDoBoleto).
+  if (!uma) await q('update movimentos set boleto_id = $1 where id = any($2::uuid[])', [c.id, d.compras])
+}
+
+/** A compra excluída sai do boleto que dividia com outras; sem mais nada nele, o boleto some. */
+export async function descontarDoBoleto(q: Consulta, boletoId: string, total: number) {
+  const [c] = await q<{ valor_centavos: number }>('select valor_centavos from contas where id = $1 for update', [boletoId])
+  if (!c) return
+  if (c.valor_centavos <= total) await q('delete from contas where id = $1', [boletoId])
+  else await q('update contas set valor_centavos = valor_centavos - $2 where id = $1', [boletoId, total])
 }

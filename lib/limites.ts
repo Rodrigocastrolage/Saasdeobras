@@ -17,6 +17,12 @@ export async function dentroDoLimite(chave: string, maximo: number, janelaSegund
 
 export const zerarLimite = (chave: string) => sistema((q) => q('delete from limites where chave = $1', [chave]))
 
+/** Faxina diária. Nenhuma janela passa de uma hora; tentativa de entrar com e-mail que não existe não pertence a empresa nenhuma. */
+export const limparLimites = () => sistema(async (q) => {
+  await q(`delete from limites where inicio < now() - interval '1 day'`)
+  await q(`delete from auditoria where empresa_id is null and criado_em < now() - interval '30 days'`)
+})
+
 /** Só confia no cabeçalho que o seu proxy sobrescreve; sem ele, todos caem no mesmo balde. */
 export async function ipCliente() {
   const nome = process.env.CABECALHO_IP || (process.env.VERCEL ? 'x-real-ip' : '')

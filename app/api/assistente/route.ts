@@ -1,5 +1,6 @@
 import OpenAI from 'openai'
 import { z } from 'zod'
+import { semDados } from '@/lib/acao'
 import { comEmpresa } from '@/lib/banco'
 import { buscarConversa, criarConversa, marcarFinanceira } from '@/lib/conversas'
 import { lerCorpo } from '@/lib/corpo'
@@ -122,7 +123,7 @@ export async function POST(req: Request) {
       await Promise.all([
         texto.trim() && comEmpresa(u, (q) => q(`insert into mensagens (conversa_id, papel, conteudo) values ($1, 'assistant', $2)`, [conversa, texto.trim()])),
         somarTokens(u.empresa_id, dia, entrada, saidaTokens),
-      ]).catch((e) => console.error('[assistente] ao salvar', e))
+      ]).catch((e) => console.error('[assistente] ao salvar', semDados(e)))
       try { c.close() } catch { /* já fechado */ }
     },
   })

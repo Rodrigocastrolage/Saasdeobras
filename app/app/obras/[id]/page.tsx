@@ -100,7 +100,7 @@ export default async function VisaoGeral({ params }: PropsObra) {
           <h2>Precisa de atenção</h2>
           {alertas.length ? <Alertas dicas={alertas.slice(0, 4)} /> : <p className="suave">Nada fora do normal agora.</p>}
           {alertas.length > 4 && <div className="maisavisos">{alertas.slice(4).map((d) => (
-            <details key={d.titulo}><summary><i className={d.nivel} aria-hidden="true" />{d.titulo}</summary><p className="suave pequeno">{d.detalhe}</p></details>))}</div>}
+            <details key={d.chave}><summary><i className={d.nivel} aria-hidden="true" />{d.titulo}</summary><p className="suave pequeno">{d.detalhe}</p></details>))}</div>}
           {chavePublica() && <p className="pequeno"><Link href="/app/conta#avisos">Receber estes avisos no celular</Link></p>}
         </section>
       </div>

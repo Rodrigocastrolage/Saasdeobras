@@ -33,13 +33,11 @@ export async function entrar(_: Estado, fd: FormData): Promise<Estado> {
   if (!d) return { erro }
   const ip = await ipCliente()
   const chave = `login:${d.email}:${ip}`
-  // Três baldes: mesma conta+IP, conta sob ataque distribuído, IP testando várias contas.
-  const livre = [
-    await dentroDoLimite(chave, 8, 900),
-    await dentroDoLimite(`login-conta:${d.email}`, 40, 900),
-    ip === 'sem-ip' || (await dentroDoLimite(`login-ip:${ip}`, 60, 900)),
-  ]
-  if (livre.includes(false)) return { erro: ESPERE }
+  // Três baldes: IP testando várias contas, mesma conta+IP, conta sob ataque distribuído. Para no primeiro cheio:
+  // quem já está bloqueado não gasta as tentativas da conta (uma máquina só trancaria a dona) nem cria linha nova no banco.
+  const livre = (ip === 'sem-ip' || (await dentroDoLimite(`login-ip:${ip}`, 60, 900)))
+    && (await dentroDoLimite(chave, 8, 900)) && (await dentroDoLimite(`login-conta:${d.email}`, 40, 900))
+  if (!livre) return { erro: ESPERE }
 
   const [u] = await sistema((q) => q('select id, empresa_id, senha_hash, ativo from usuarios where email = $1', [d.email]))
   const certa = await seHouverVaga(conferirSenha(d.senha, u?.senha_hash))
@@ -161,6 +159,10 @@ export async function alterarMembro(_: Estado, fd: FormData): Promise<Estado> {
   if (!d) return { erro }
   if (d.usuario_id === u.id) return { erro: 'Você não pode mudar o próprio acesso. Peça a outro administrador.' }
   const achou = await sistema(async (q) => {
+    // Um de cada vez, conferindo de novo: dois administradores se rebaixando juntos deixariam a empresa sem nenhum.
+    await q('select 1 from empresas where id = $1 for no key update', [u.empresa_id])
+    const [eu] = await q(`select 1 from usuarios where id = $1 and empresa_id = $2 and papel = 'admin' and ativo`, [u.id, u.empresa_id])
+    if (!eu) return null
     const [a] = await q('update usuarios set papel = $3, ativo = $4 where id = $1 and empresa_id = $2 returning email',
       [d.usuario_id, u.empresa_id, d.papel, d.ativo === 'sim'])
     if (!a) return false
@@ -174,6 +176,7 @@ export async function alterarMembro(_: Estado, fd: FormData): Promise<Estado> {
     return true
   })
   revalidatePath('/app/equipe')
+  if (achou === null) return NEGADO
   return achou ? { ok: 'Acesso atualizado.' } : { erro: 'Pessoa não encontrada.' }
 }
 

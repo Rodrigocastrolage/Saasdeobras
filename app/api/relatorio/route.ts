@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { semDados } from '@/lib/acao'
 import { comEmpresa } from '@/lib/banco'
 import { lerCorpo } from '@/lib/corpo'
 import { dentroDoLimite } from '@/lib/limites'
@@ -43,7 +44,7 @@ export async function POST(req: Request) {
     })
     return new Response(corpo, { headers: { 'Content-Type': 'application/pdf', 'Cache-Control': 'no-store', 'Content-Disposition': 'attachment; filename="relatorio.pdf"' } })
   } catch (e) {
-    console.error('[relatorio]', e)
+    console.error('[relatorio]', semDados(e))
     return erro('Não deu para montar o relatório. Tente de novo.', 500)
   } finally { montando.delete(u.empresa_id) }
 }

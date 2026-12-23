@@ -8,6 +8,11 @@ import { lerNumero, somarDias } from '@/lib/formato'
 
 export type Estado = { erro?: string; ok?: string; alerta?: string; link?: string } | null
 export class ErroUsuario extends Error {}
+/** Erro para o registro da hospedagem. A mensagem e o detalhe do Postgres repetem o que a pessoa digitou: só vai onde quebrou. */
+export const semDados = (e: unknown) => {
+  const { name, code, table, constraint, stack, message } = (e ?? {}) as Error & { code?: string; table?: string; constraint?: string }
+  return JSON.stringify({ name, code, table, constraint, onde: stack?.replace(message, () => '').split('\n').filter((l) => /^\s+at /.test(l)).slice(0, 6).map((l) => l.trim()) })
+}
 
 /**
  * Porta única das ações de negócio: sessão → permissão → validação → transação restrita à empresa.
@@ -30,7 +35,7 @@ export async function executar<S extends z.ZodType>(
     const codigo = (e as { code?: string }).code
     if (codigo === '23503') return { erro: 'Registro não encontrado. Atualize a página.' }
     if (codigo === '23505') return { erro: 'Já existe um registro igual a esse.' }
-    console.error('[acao]', e)
+    console.error('[acao]', semDados(e))
     return { erro: 'Não deu para salvar. Tente de novo em instantes.' }
   }
   revalidatePath('/app', 'layout')

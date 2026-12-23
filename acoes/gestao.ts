@@ -1,6 +1,7 @@
 'use server'
 import { z } from 'zod'
 import { centavos, dataISO, dataOpcional, dataPassada, ErroUsuario, executar, id, marcado, numeroBR, texto, textoOpcional, type Estado } from '@/lib/acao'
+import { MAX_CONTAS } from '@/lib/avisos'
 import type { Consulta } from '@/lib/banco'
 import { conferirTeto, criarBoleto, existe, obraDoMaterial, registrarCompra } from '@/lib/compras'
 import { INTERVALOS, vencimentos } from '@/lib/contas'
@@ -25,7 +26,7 @@ export async function criarConta(_: Estado, fd: FormData) {
     if (d.ja_lancado && d.tipo === 'receber') throw new ErroUsuario('“Já lancei essa compra” só vale para conta a pagar.')
     const datas = vencimentos(d.vencimento, d.parcelas, d.intervalo)
     if (datas.at(-1)! > '2100-12-31') throw new ErroUsuario('Confira a data.')
-    await conferirTeto(q, 'contas', d.obra_id, 3000, d.parcelas)
+    await conferirTeto(q, 'contas', d.obra_id, MAX_CONTAS, d.parcelas)
     await q(`insert into contas (obra_id, tipo, categoria, descricao, pessoa, valor_centavos, ja_lancado, grupo, parcelas, parcela, vencimento)
              select $1,$2,$3,$4,$5,$6,$7,g.id,$8,v.n,v.data from (select gen_random_uuid() as id) g, unnest($9::date[]) with ordinality as v(data, n)`,
       [d.obra_id, d.tipo, d.tipo === 'receber' ? 'aporte' : d.categoria, d.descricao, d.pessoa, d.valor, d.ja_lancado, d.parcelas, datas])
@@ -257,15 +258,15 @@ export async function comprarDaCotacao(_: Estado, fd: FormData) {
     if (soma + d.frete > 1e11) throw new ErroUsuario('Confira os valores.')
     const comFrete = ratear(itens.map((i) => ({ ...i, descricao: '', unidade: '' })), soma + d.frete)
     const avisos: string[] = []
-    let unica: string | undefined
+    const compras: string[] = []
     for (const [n, i] of itens.entries()) {
       const m = await obraDoMaterial(q, i.material_id)
       const { id: compra, preco } = await registrarCompra(q, i.material_id, m, { quantidade: i.quantidade, total: comFrete[n].total_centavos, fornecedor: p.fornecedor, data: d.data })
       await q('update cotacao_itens set movimento_id = $2 where id = $1', [i.id, compra])
-      if (itens.length === 1) unica = compra
+      compras.push(compra)
       if (preco && preco.pct > 0) avisos.push(`${m.nome} ${preco.resumo}. ${preco.detalhe}`)
     }
-    if (d.vencimento) await criarBoleto(q, { obra_id: p.obra_id, descricao: `Compra: ${p.titulo}`, fornecedor: p.fornecedor, total: soma + d.frete, vencimento: d.vencimento, movimento_id: unica })
+    if (d.vencimento) await criarBoleto(q, { obra_id: p.obra_id, descricao: `Compra: ${p.titulo}`, fornecedor: p.fornecedor, total: soma + d.frete, vencimento: d.vencimento, compras })
     return {
       ok: `${plural(itens.length, 'compra lançada', 'compras lançadas')} em ${p.fornecedor}: ${dinheiro(soma + d.frete)}.`,
       alerta: avisos.length ? [...avisos.slice(0, 5), ...(avisos.length > 5 ? [`E mais ${numero(avisos.length - 5)} com aumento.`] : [])].join('\n') : undefined,

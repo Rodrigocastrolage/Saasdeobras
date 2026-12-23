@@ -59,12 +59,12 @@ const NIVEL = { urgente: 'Urgente: ', atencao: 'Atenção: ', oportunidade: 'Eco
 
 export const Alertas = ({ dicas }: { dicas: Dica[] }) => (
   <ul className="alertas">{dicas.map((d) => (
-    <li key={d.titulo}><i className={d.nivel} aria-hidden="true" /><div><h3><span className="oculto">{NIVEL[d.nivel]}</span>{d.titulo}</h3><p>{d.detalhe}{!!d.economia_centavos && ` Em jogo: ${dinheiroCurto(d.economia_centavos)}.`}</p></div></li>))}</ul>
+    <li key={d.chave}><i className={d.nivel} aria-hidden="true" /><div><h3><span className="oculto">{NIVEL[d.nivel]}</span>{d.titulo}</h3><p>{d.detalhe}{!!d.economia_centavos && ` Em jogo: ${dinheiroCurto(d.economia_centavos)}.`}</p></div></li>))}</ul>
 )
 
 export const Economia = ({ dicas }: { dicas: Dica[] }) => (
   <ul className="economia">{dicas.map((d) => (
-    <li key={d.titulo}><h3>{d.titulo}</h3><strong className="num">{!!d.economia_centavos && dinheiroCurto(d.economia_centavos)}</strong><p>{d.detalhe}</p></li>))}</ul>
+    <li key={d.chave}><h3>{d.titulo}</h3><strong className="num">{!!d.economia_centavos && dinheiroCurto(d.economia_centavos)}</strong><p>{d.detalhe}</p></li>))}</ul>
 )
 
 export const Barras = ({ itens }: { itens: { nome: string; valor: number }[] }) => {

@@ -14,6 +14,8 @@ SaaS de gestão de obras: diário, material, dinheiro, previsão de entrega, dic
 - `lib/previsao.ts`, `lib/calculadora.ts`: contas puras, sem banco. `lib/ia.ts`: instruções e ferramentas do chat
 - `lib/nota.ts`: leitura do XML da nota e sugestão de material (puro). `lib/nota-ia.ts`: foto/PDF pela IA. `POST /api/nota` só lê; quem grava é `lancarNota`, depois da conferência
 - `lib/contas.ts` (parcelas e previsão de caixa), `lib/cotacao.ts` (melhor compra com frete): puros. `lib/compras.ts`: passos comuns das ações de compra. `lib/avisos.ts`: o que pede atenção na obra, por perfil
+- `contas.movimento_id` = boleto de uma compra só; `movimentos.boleto_id` = várias compras num boleto (cotação): excluir uma desconta dele
+- Tetos por obra em `conferirTeto`; erro vai para o registro por `semDados()`, nunca inteiro. A rodada diária também faz a faxina de `limites`
 - `lib/painel.ts`: consultas do painel da obra (`app/app/obras/[id]/page.tsx`); as de dinheiro só rodam para quem vê valores
 - `lib/relatorio.ts` junta os dados do cliente e `lib/relatorio-pdf.ts` desenha; `POST /api/relatorio` gera na hora e não guarda
 - Conta quitada, diária paga e empreita paga viram `lancamentos`; `contas.ja_lancado` = boleto de compra que já soma como material

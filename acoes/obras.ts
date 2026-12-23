@@ -6,7 +6,7 @@ import { dias, lerNumero, plural } from '@/lib/formato'
 import { chaveDoItem } from '@/lib/nota'
 import { criarObraExemplo } from '@/lib/exemplo'
 import { criarEtapasPadrao, registrarProgresso } from '@/lib/obra'
-import { conferirTeto, criarBoleto, existe, obraDoMaterial, registrarCompra } from '@/lib/compras'
+import { conferirObras, conferirTeto, criarBoleto, descontarDoBoleto, existe, MAX_MATERIAIS, obraDoMaterial, registrarCompra } from '@/lib/compras'
 
 // ---------- Obra ----------
 const dadosObra = z.object({
@@ -22,6 +22,7 @@ const PRAZO = 'A entrega precisa ser depois do início.'
 
 export async function criarObra(_: Estado, fd: FormData) {
   return executar('obras', dadosObra.extend({ etapas_padrao: marcado }).refine(prazoOk, PRAZO), fd, async (q, d) => {
+    await conferirObras(q)
     const [o] = await q<{ id: string }>(
       `insert into obras (nome, endereco, tipo, area_m2, inicio, fim_previsto, orcamento_centavos) values ($1,$2,$3,$4,$5,$6,$7) returning id`,
       [d.nome, d.endereco, d.tipo, d.area_m2, d.inicio, d.fim_previsto, d.orcamento])
@@ -31,7 +32,10 @@ export async function criarObra(_: Estado, fd: FormData) {
 }
 
 export async function criarExemplo(_: Estado, fd: FormData) {
-  return executar('obras', z.object({}), fd, async (q) => ({ ir: `/app/obras/${await criarObraExemplo(q)}` }))
+  return executar('obras', z.object({}), fd, async (q) => {
+    await conferirObras(q)
+    return { ir: `/app/obras/${await criarObraExemplo(q)}` }
+  })
 }
 
 export async function editarObra(_: Estado, fd: FormData) {
@@ -110,6 +114,7 @@ const dadosMaterial = z.object({
 
 export async function criarMaterial(_: Estado, fd: FormData) {
   return executar('obras', dadosMaterial.extend({ obra_id: id }), fd, async (q, d) => {
+    await conferirTeto(q, 'materiais', d.obra_id, MAX_MATERIAIS)
     await q('insert into materiais (obra_id, etapa_id, nome, unidade, qtd_prevista, preco_previsto_centavos) values ($1,$2,$3,$4,$5,$6)',
       [d.obra_id, d.etapa_id, d.nome, d.unidade, d.qtd_prevista, d.preco_previsto])
     return { ok: `${d.nome} entrou na lista.` }
@@ -140,7 +145,7 @@ export async function lancarCompra(_: Estado, fd: FormData) {
   return executar('financeiro', esquema, fd, async (q, d) => {
     const m = await obraDoMaterial(q, d.material_id)
     const { id: compra, preco } = await registrarCompra(q, d.material_id, m, d)
-    if (d.vencimento) await criarBoleto(q, { ...d, vencimento: d.vencimento, obra_id: m.obra_id, descricao: `Compra de ${m.nome}`, movimento_id: compra })
+    if (d.vencimento) await criarBoleto(q, { ...d, vencimento: d.vencimento, obra_id: m.obra_id, descricao: `Compra de ${m.nome}`, compras: [compra] })
     const ok = `Compra de ${m.nome} lançada.`, mudou = preco && `O preço ${preco.resumo}. ${preco.detalhe}`
     return preco && preco.pct > 0 ? { ok, alerta: mudou! } : { ok: mudou ? `${ok} ${mudou}` : ok }
   })
@@ -174,6 +179,7 @@ export async function lancarNota(_: Estado, fd: FormData) {
       if (material === 'novo') {
         const nome = i.nome.trim(), unidade = i.unidade.trim()
         const [mesmo] = await q<{ id: string }>('select id from materiais where obra_id = $1 and lower(nome) = lower($2) and lower(unidade) = lower($3) order by criado_em limit 1', [d.obra_id, nome, unidade])
+        if (!mesmo) await conferirTeto(q, 'materiais', d.obra_id, MAX_MATERIAIS)
         material = (mesmo ?? (await q<{ id: string }>('insert into materiais (obra_id, nome, unidade) values ($1,$2,$3) returning id', [d.obra_id, nome, unidade]))[0]).id
       }
       const c = compras.get(material) ?? { quantidade: 0, total: 0, nota_itens: [] }
@@ -213,11 +219,15 @@ export async function lancarUso(_: Estado, fd: FormData) {
 
 export async function excluirMovimento(_: Estado, fd: FormData) {
   return executar('financeiro', z.object({ movimento_id: id }), fd, async (q, d) => {
-    const [m] = await q('select material_id, tipo, quantidade from movimentos where id = $1', [d.movimento_id])
+    const [alvo] = await q('select material_id from movimentos where id = $1', [d.movimento_id])
+    if (!alvo) throw new ErroUsuario('Lançamento não encontrado.')
+    const { estoque } = await obraDoMaterial(q, alvo.material_id)
+    // Lido depois da trava: toque duplo não desconta duas vezes do boleto.
+    const [m] = await q('select tipo, quantidade, total_centavos, boleto_id from movimentos where id = $1', [d.movimento_id])
     if (!m) throw new ErroUsuario('Lançamento não encontrado.')
-    const { estoque } = await obraDoMaterial(q, m.material_id)
     if (m.tipo === 'compra' && estoque - m.quantidade < -1e-9)
       throw new ErroUsuario('Parte dessa compra já foi usada. Exclua os usos antes.')
+    if (m.boleto_id) await descontarDoBoleto(q, m.boleto_id, m.total_centavos)
     await q('delete from movimentos where id = $1', [d.movimento_id])
     return { ok: 'Lançamento excluído.' }
   })
@@ -234,7 +244,9 @@ export async function adicionarCalculados(_: Estado, fd: FormData) {
     for (const i of itens) {
       const mesmos = await q('update materiais set qtd_prevista = qtd_prevista + $4 where id = (select id from materiais where obra_id = $1 and etapa_id is null and lower(nome) = lower($2) and unidade = $3 limit 1) returning id',
         [d.obra_id, i.nome, i.unidade, i.quantidade])
-      if (!mesmos.length) await q('insert into materiais (obra_id, nome, unidade, qtd_prevista) values ($1,$2,$3,$4)', [d.obra_id, i.nome, i.unidade, i.quantidade])
+      if (mesmos.length) continue
+      await conferirTeto(q, 'materiais', d.obra_id, MAX_MATERIAIS)
+      await q('insert into materiais (obra_id, nome, unidade, qtd_prevista) values ($1,$2,$3,$4)', [d.obra_id, i.nome, i.unidade, i.quantidade])
     }
     return { ok: 'Quantidades somadas à lista da obra. Em Materiais, informe a etapa e o preço de cada item.' }
   })
