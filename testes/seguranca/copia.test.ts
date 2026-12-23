@@ -8,9 +8,10 @@ import { criarObraExemplo } from '@/lib/exemplo'
 import { analisarObra, listarObras } from '@/lib/obra'
 import type { Usuario } from '@/lib/permissoes'
 import { gerarPlanilha } from '@/lib/planilha'
+import { gerarHash } from '@/lib/senha'
 
 const s = vi.hoisted(() => ({ u: null as unknown }))
-vi.mock('@/lib/sessao', async () => ({ usuarioAtual: async () => s.u, auditar: (q: (s: string, v: unknown[]) => unknown, u: Usuario, acao: string) => q('insert into auditoria (empresa_id, usuario_id, acao) values ($1,$2,$3)', [u.empresa_id, u.id, acao]) }))
+vi.mock('@/lib/sessao', async () => ({ usuarioAtual: async () => s.u, auditar: (q: (s: string, v: unknown[]) => unknown, u: Usuario, acao: string, detalhe?: string) => q('insert into auditoria (empresa_id, usuario_id, acao, detalhe) values ($1,$2,$3,$4)', [u.empresa_id, u.id, acao, detalhe ?? null]) }))
 
 /** Abre o zip pelo índice do fim, como o Excel faz, e confere a soma de cada arquivo. */
 function abrir(z: Buffer) {
@@ -26,13 +27,15 @@ function abrir(z: Buffer) {
   return arquivos
 }
 let a: Usuario, b: Usuario
-const pedir = (origem = 'https://app.com') => POST(new Request('https://app.com/api/copia', { method: 'POST', headers: { origin: origem, host: 'app.com' } }))
+const SENHA = 'laje batida na terca'
+const pedir = (origem = 'https://app.com', corpo: unknown = { senha: SENHA }) => POST(new Request('https://app.com/api/copia', { method: 'POST', body: JSON.stringify(corpo), headers: { origin: origem, host: 'app.com' } }))
 const aba = async (u: Usuario, nome: string) => (await comEmpresa(u, (q) => dadosDaCopia(q, u.empresa))).find((x) => x.nome === nome)!
 
 beforeAll(async () => {
+  const hash = await gerarHash(SENHA)
   const criar = async (nome: string) => {
     const [e] = await sistema((q) => q('insert into empresas (nome) values ($1) returning id', [nome]))
-    const [p] = await sistema((q) => q(`insert into usuarios (empresa_id, nome, email, senha_hash, papel) values ($1,'x',$2,'x','admin') returning id`, [e.id, `${nome}@teste.com`]))
+    const [p] = await sistema((q) => q(`insert into usuarios (empresa_id, nome, email, senha_hash, papel) values ($1,'x',$2,$3,'admin') returning id`, [e.id, `${nome}@teste.com`, hash]))
     return { id: p.id, empresa_id: e.id, empresa: nome, nome: 'x', email: 'x', papel: 'admin' } as Usuario
   }
   a = await criar('copia-a'); b = await criar('copia-b')
@@ -40,7 +43,7 @@ beforeAll(async () => {
   await comEmpresa(a, (q) => criarObraExemplo(q))
   await comEmpresa(b, (q) => q(`insert into obras (nome, inicio, fim_previsto, orcamento_centavos) values ('SEGREDO DE B','2026-01-01','2027-01-01',1)`))
 })
-beforeEach(() => sistema((q) => q(`delete from limites where chave like 'copia:%'`)))
+beforeEach(() => sistema((q) => q(`delete from limites where chave like 'copia:%' or chave like 'senha:%'`)))
 
 it('só administrador baixa, só os dados da própria empresa, e a saída fica registrada', async () => {
   s.u = null; expect((await pedir()).status).toBe(401)
@@ -56,8 +59,41 @@ it('só administrador baixa, só os dados da própria empresa, e a saída fica r
   expect(tudo).toContain('Antônio')
   expect(tudo).not.toMatch(/SEGREDO DE B|@teste\.com|senha_hash/)
   expect(await sistema((q) => q(`select 1 from auditoria where empresa_id = $1 and acao = 'copia'`, [a.empresa_id]))).toHaveLength(1)
-  for (let i = 0; i < 9; i++) await pedir()
+  await sistema((q) => q(`update limites set contagem = 10 where chave = $1`, [`copia:${a.empresa_id}`]))
   expect((await pedir()).status).toBe(429)
+})
+
+it('sem a senha certa não sai nada, e errar demais trava até a senha certa', async () => {
+  s.u = a
+  const erros = async () => (await sistema((q) => q(`select 1 from auditoria where empresa_id = $1 and acao = 'login_falhou'`, [a.empresa_id]))).length
+  for (const corpo of [null, {}, { senha: '' }, { senha: ['x'] }, { senha: 'x'.repeat(201) }, { senha: 'x'.repeat(9000) }]) expect((await pedir(undefined, corpo)).status).toBe(400)
+  const antes = await erros()
+  for (let i = 0; i < 8; i++) {
+    const r = await pedir(undefined, { senha: `errada ${i}` })
+    expect([r.status, r.headers.get('content-type')]).toEqual([403, expect.stringContaining('json')])
+  }
+  expect(await erros()).toBe(antes + 8)
+  expect((await pedir()).status).toBe(429)
+  await sistema((q) => q(`delete from limites where chave = $1`, [`senha:${a.id}`]))
+  expect((await pedir()).status).toBe(200)
+})
+
+it('bloqueado ou rebaixado enquanto o envio está preso não leva nada, e não prende os outros', async () => {
+  for (const [depois, status] of [[null, 401], [{ ...a, papel: 'campo' }, 403]] as const) {
+    s.u = a
+    let soltar!: () => void
+    const preso = new ReadableStream({ async pull(c) { await new Promise<void>((ok) => { soltar = ok }); c.enqueue(Buffer.from(JSON.stringify({ senha: SENHA }))); c.close() } })
+    const pedido = POST(new Request('https://app.com/api/copia', { method: 'POST', body: preso, duplex: 'half', headers: { origin: 'https://app.com', host: 'app.com' } } as RequestInit))
+    await new Promise((ok) => setTimeout(ok, 20))
+    expect((await pedir()).status).toBe(200)
+    s.u = depois; soltar()
+    expect((await pedido).status).toBe(status)
+  }
+  // Bloqueado depois da sessão lida, na fila da senha: o banco dá a última palavra.
+  s.u = a
+  await sistema((q) => q('update usuarios set ativo = false where id = $1', [a.id]))
+  expect((await pedir()).status).toBe(403)
+  await sistema((q) => q('update usuarios set ativo = true where id = $1', [a.id]))
 })
 
 it('nenhuma linha se perde e os totais batem com os da tela', async () => {

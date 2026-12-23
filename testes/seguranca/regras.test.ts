@@ -126,6 +126,11 @@ describe('regras do código', () => {
       if (/^'use client'/.test(t)) expect(t, f).not.toMatch(/process\.env|@\/lib\/(banco|sessao|ia|nota-ia|uso|senha)'/)
     }
   })
+  it('formulário com senha tratado no navegador é sempre POST: senão a senha iria para o endereço', () => {
+    const forms = codigo.filter(([, t]) => /type="password"/.test(t)).flatMap(([f, t]) => [...t.matchAll(/<form\b[^>]*onSubmit[^>]*>/g)].map((m) => [f, m[0]]))
+    expect(forms.length).toBeGreaterThan(0)
+    for (const [f, tag] of forms) expect(tag, f).toContain('method="post"')
+  })
   it('sistema() (acesso irrestrito) só nos arquivos conhecidos', () => {
     const usam = codigo.filter(([, t]) => /\bsistema\(/.test(t)).map(([f]) => f).sort()
     expect(usam).toEqual(['acoes/conta.ts', 'app/(conta)/convite/[token]/page.tsx', 'app/api/avisos/route.ts', 'app/api/copia/route.ts', 'app/app/equipe/page.tsx', 'lib/limites.ts', 'lib/push.ts', 'lib/sessao.ts', 'lib/uso.ts'])

@@ -31,7 +31,7 @@ export default async function Conta() {
           <Sair acao={sair} className="botao discreto" /></section>
         {pode(u, 'equipe') && <section id="copia" className="folha"><h2>Cópia dos dados</h2>
           <p className="suave">Uma planilha do Excel com tudo o que foi lançado em todas as obras: dinheiro, compras, contas, equipe, ferramentas e diário. As fotos não vão junto. Vale baixar uma por mês.</p>
-          <Copia nome={`obra-certa-${hoje()}.xlsx`} /></section>}
+          <Copia nome={`obra-certa-${hoje()}.xlsx`} email={u.email} /></section>}
         {chave && <section id="avisos" className="folha"><h2>Avisos no celular</h2><LigarAvisos usuario={u.id} chave={chave} /></section>}
       </div>
     </>

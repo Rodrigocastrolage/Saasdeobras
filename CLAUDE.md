@@ -20,7 +20,7 @@ SaaS de gestão de obras: diário, material, dinheiro, previsão de entrega, dic
 - `lib/equipe-obra.ts`: funções, diárias e vales em aberto, dados do recibo. Vale vira gasto na hora (`vales.lancamento_id`) e sai do próximo pagamento (`vales.acerto_id`); se os dois empatam, quem quita os dias é o próprio vale. `POST /api/recibo` monta o PDF e não guarda
 - `lib/painel.ts`: consultas do painel da obra (`app/app/obras/[id]/page.tsx`); as de dinheiro só rodam para quem vê valores
 - `lib/relatorio.ts` junta os dados do cliente e `lib/relatorio-pdf.ts` desenha; `POST /api/relatorio` gera na hora e não guarda
-- `lib/copia.ts` (o que vai em cada aba) + `lib/planilha.ts` (monta o .xlsx, puro): `POST /api/copia`, só administrador, gera na hora e registra em `auditoria`. Tabela nova entra na cópia ou na lista do que fica de fora, em `testes/seguranca/copia.test.ts`
+- `lib/copia.ts` (o que vai em cada aba) + `lib/planilha.ts` (monta o .xlsx, puro): `POST /api/copia`, só administrador e com a senha de novo, gera na hora e registra em `auditoria`. Tabela nova entra na cópia ou na lista do que fica de fora, em `testes/seguranca/copia.test.ts`
 - Conta quitada, diária paga e empreita paga viram `lancamentos`; `contas.ja_lancado` = boleto de compra que já soma como material
 - Diário sem internet: `lib/fila.ts` (fila no aparelho, IndexedDB) + `componentes/diario.tsx`; `public/offline.*` grava na mesma fila sem o resto do sistema; `POST /api/diario` aceita reenvio. Mudou `public/offline.*`? O teste diz o `VERSAO` novo de `public/sw.js`, que nunca guarda página nem dado
 - Avisos: `lib/push.ts`, `/api/avisos` (inscrição) e `/api/avisos/disparar` (rodada diária do `vercel.json`, com `CRON_SECRET`; única rota sem sessão)

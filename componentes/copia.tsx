@@ -4,14 +4,16 @@ import { useEffect, useState } from 'react'
 const TIPO = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
 /** Dois toques de propósito, como no recibo: o celular só deixa compartilhar logo depois de um toque. */
-export function Copia({ nome }: { nome: string }) {
+export function Copia({ nome, email }: { nome: string; email: string }) {
   const [estado, setEstado] = useState<{ gerando?: boolean; erro?: string; pronto?: { arquivo: File; url: string } }>({})
   const url = estado.pronto?.url
   useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
-  async function gerar() {
+  async function gerar(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const senha = new FormData(e.currentTarget).get('senha')
     setEstado({ gerando: true })
     try {
-      const r = await fetch('/api/copia', { method: 'POST' })
+      const r = await fetch('/api/copia', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ senha }) })
       if (!r.ok) return setEstado({ erro: (await r.json().catch(() => null))?.erro ?? 'Não deu para montar a cópia. Tente de novo.' })
       const arquivo = new File([await r.blob()], nome, { type: TIPO })
       setEstado({ pronto: { arquivo, url: URL.createObjectURL(arquivo) } })
@@ -27,7 +29,11 @@ export function Copia({ nome }: { nome: string }) {
           {typeof navigator.canShare === 'function' && navigator.canShare({ files: [p.arquivo] }) && <button type="button" className="botao" onClick={() => navigator.share({ files: [p.arquivo] }).catch(() => {})}>Salvar ou enviar</button>}
           <a className="botao discreto" href={p.url} download={p.arquivo.name}>Baixar</a>
         </div>
-      </> : <div className="acoes"><button type="button" className="botao" disabled={estado.gerando} onClick={gerar}>{estado.gerando ? 'Montando…' : 'Gerar planilha'}</button></div>}
+      </> : <form method="post" className="formulario" onSubmit={gerar}>{/* sem method, um toque antes de a página carregar poria a senha no endereço */}
+        <input type="hidden" autoComplete="username" value={email} readOnly />
+        <label>Sua senha<input name="senha" type="password" autoComplete="current-password" required maxLength={200} /></label>
+        <div className="acoes"><button className="botao" disabled={estado.gerando}>{estado.gerando ? 'Montando…' : 'Gerar planilha'}</button></div>
+      </form>}
     </div>
   )
 }
