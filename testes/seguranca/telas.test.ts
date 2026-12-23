@@ -11,6 +11,7 @@ import Diario from '@/app/app/obras/[id]/diario/page'
 import Cronograma from '@/app/app/obras/[id]/cronograma/page'
 import Historico from '@/app/app/obras/[id]/historico/page'
 import MaoDeObra from '@/app/app/obras/[id]/mao-de-obra/page'
+import Ficha from '@/app/app/obras/[id]/mao-de-obra/[pessoa]/page'
 import Contas from '@/app/app/obras/[id]/contas/page'
 import Cotacoes from '@/app/app/obras/[id]/cotacoes/page'
 import Cotacao from '@/app/app/obras/[id]/cotacoes/[cotacao]/page'
@@ -65,10 +66,10 @@ it('nenhuma tela entrega dinheiro ao perfil de campo, nem em prop; e obra de out
     expect(saida, t).toContain('Casa térrea')
     expect(saida.match(DINHEIRO)?.[0], t).toBeUndefined()
   }
-  for (const pagina of [Dinheiro, Contas, Cotacoes, Cotacao as Pagina, Relatorio]) await expect(abrir(pagina, id)).rejects.toThrow('sem permissão')
+  for (const pagina of [Dinheiro, Contas, Cotacoes, Cotacao as Pagina, Ficha as Pagina, Relatorio]) await expect(abrir(pagina, id)).rejects.toThrow('sem permissão')
 
   sessao.u = { ...outra, papel: 'admin' }
-  for (const pagina of [VisaoGeral, Materiais, Diario, Cronograma, Historico, Dinheiro, MaoDeObra, Ferramentas, Contas, Cotacoes, Cotacao as Pagina, Relatorio]) await expect(abrir(pagina, id)).rejects.toThrow(/404|NOT_FOUND/)
+  for (const pagina of [VisaoGeral, Materiais, Diario, Cronograma, Historico, Dinheiro, MaoDeObra, Ferramentas, Contas, Cotacoes, Cotacao as Pagina, Ficha as Pagina, Relatorio]) await expect(abrir(pagina, id)).rejects.toThrow(/404|NOT_FOUND/)
 })
 
 // A conversa guardada é montada no servidor: texto que trava a montagem trava o sistema para todas as empresas.

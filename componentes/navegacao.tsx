@@ -42,7 +42,7 @@ export function Navegacao({ lugar, financeiro, edita, equipe }: { lugar: 'latera
   const celular = obra ? [geral, materiais, diario, assistente] : [obras, calculadora, assistente, ...pessoas, conta]
   const resto = obra ? [historico, cronograma, pessoal, ferramentas, ...cotacoes, ...dinheiro, ...relatorio, calculadora, ...baixo, conta] : []
 
-  const ativo = (i: Item) => i.href.split('?')[0] === caminho || (i.icone === 'cotacoes' && caminho.startsWith(`${i.href}/`))
+  const ativo = (i: Item) => i.href.split('?')[0] === caminho || ((i.icone === 'cotacoes' || i.icone === 'maodeobra') && caminho.startsWith(`${i.href}/`))
   const link = (i: Item, curto = false) => (
     <Link key={i.href} href={i.href} aria-current={ativo(i) ? 'page' : undefined}><Icone nome={i.icone} tamanho={curto ? 22 : 18} />{curto ? i.curto ?? i.nome : i.nome}</Link>
   )

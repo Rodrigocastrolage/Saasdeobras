@@ -7,6 +7,7 @@ import { comEmpresa } from '@/lib/banco'
 import { hoje } from '@/lib/formato'
 import { custoAluguel, PERIODOS, type Periodo } from '@/lib/aluguel'
 import { calcular, SERVICOS } from '@/lib/calculadora'
+import { diariasEmAberto } from '@/lib/painel'
 import { analisarObra, buscarObra, CATEGORIAS, listarObras } from '@/lib/obra'
 import { pode, type Usuario } from '@/lib/permissoes'
 import { compararCompras } from '@/lib/previsao'
@@ -130,6 +131,7 @@ export function ferramentas(u: Usuario) {
           .map((l) => ({ tipo: l.tipo, categoria: CATEGORIAS[l.categoria as keyof typeof CATEGORIAS] ?? l.categoria, total: reais(l.total) })),
         recentes: (await q(`select data, tipo, categoria, valor_centavos,
             case when empreita_id is not null or descricao like 'Empreita de %' then 'Pagamento de empreita'
+                 when descricao like 'Vale de %' or exists (select 1 from vales v where v.lancamento_id = l.id) then 'Vale (adiantamento) de uma pessoa da equipe'
                  when descricao like 'Diárias de %' or exists (select 1 from presencas p where p.lancamento_id = l.id) then 'Diárias de uma pessoa da equipe'
                  else coalesce((select c.descricao from contas c where c.lancamento_id = l.id limit 1), descricao) end as descricao
           from lancamentos l where obra_id = $1 order by data desc limit 40`, [o.id]))
@@ -138,13 +140,13 @@ export function ferramentas(u: Usuario) {
     }),
     ferramenta({
       name: 'contas_e_equipe',
-      description: 'Contas a pagar e a receber em aberto, com vencimento; diárias trabalhadas e ainda não pagas (soma da equipe); empreitas com valor combinado e quanto já foi pago.',
+      description: 'Contas a pagar e a receber em aberto, com vencimento; diárias trabalhadas e ainda não pagas (soma da equipe, já sem os vales); empreitas com valor combinado e quanto já foi pago.',
       inputSchema: z.object({ obra_id }),
       run: async ({ obra_id }) => !dinheiro ? SEM_VALOR : naObra(obra_id, async (q, o) => ({
         hoje: hoje(),
         contas: (await contasAbertas(q, o.id)).slice(0, 60).map((c) => ({ tipo: c.tipo, descricao: c.descricao, valor: reais(c.valor_centavos), vencimento: c.vencimento, ...(c.ja_lancado && { observacao: 'boleto de compra já somada nos gastos' }) })),
         // Só a soma: nome de trabalhador não precisa ir para fora do sistema.
-        diarias_em_aberto: reais((await q('select coalesce(sum(round(dias * diaria_centavos)), 0)::bigint as t from presencas where obra_id = $1 and lancamento_id is null', [o.id]))[0].t),
+        diarias_em_aberto: reais(await diariasEmAberto(q, o.id)),
         empreitas: (await q('select servico, valor_centavos, coalesce((select sum(valor_centavos) from lancamentos l where l.empreita_id = e.id), 0)::bigint as pago from empreitas e where obra_id = $1 limit 50', [o.id]))
           .map((e) => ({ servico: e.servico, combinado: reais(e.valor_centavos), pago: reais(e.pago) })),
       })),

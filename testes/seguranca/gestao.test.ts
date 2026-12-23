@@ -125,6 +125,7 @@ it('perfil de campo e outra empresa não alcançam nada disso', async () => {
   const pedidos: [Acao, Record<string, string>][] = [
     [g.criarConta, { ...O(), tipo: 'pagar', descricao: 'x', valor: '1', vencimento: dia, parcelas: '1', intervalo: 'mensal' }], [g.quitarConta, { conta_id: conta.id, data: dia }], [g.reabrirConta, { conta_id: conta.id }],
     [g.excluirConta, { conta_id: conta.id, seguintes: 'nao' }], [g.criarTrabalhador, { ...O(), nome: 'x', diaria: '1' }], [g.editarTrabalhador, { trabalhador_id: t.id, nome: 'x', diaria: '1' }], [g.excluirTrabalhador, { trabalhador_id: t.id }],
+    [g.criarVale, { trabalhador_id: t.id, valor: '1', data: dia }], [g.desfazerPagamento, { lancamento_id: conta.id }],
     [g.pagarDiarias, { ...O(), trabalhador_id: 'todos', ate: dia, data: dia }], [g.criarEmpreita, { ...O(), nome: 'x', servico: 'x', valor: '1' }], [g.pagarEmpreita, { empreita_id: e.id, valor: '1', data: dia }], [g.excluirEmpreita, { empreita_id: e.id }],
     [g.criarCotacao, { ...O(), [`q_${m.id}`]: '1' }], [g.salvarProposta, { cotacao_id: c.id, fornecedor: 'x', [`p_${i.id}`]: '1' }], [g.excluirProposta, { proposta_id: p.id }], [g.excluirCotacao, { cotacao_id: c.id }], [g.comprarDaCotacao, { proposta_id: p.id, data: dia, frete: '0', [`i_${i.id}`]: 'on' }],
   ]

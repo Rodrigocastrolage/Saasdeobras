@@ -20,7 +20,7 @@ beforeAll(async () => {
 })
 
 const TABELAS = ['obras', 'etapas', 'progresso_diario', 'materiais', 'movimentos', 'lancamentos', 'diarios', 'fotos', 'conversas', 'mensagens',
-  'contas', 'trabalhadores', 'presencas', 'empreitas', 'cotacoes', 'cotacao_itens', 'propostas', 'proposta_precos', 'inscricoes_push', 'avisos_enviados', 'equipamentos', 'equipamento_locais']
+  'contas', 'trabalhadores', 'presencas', 'empreitas', 'cotacoes', 'cotacao_itens', 'propostas', 'proposta_precos', 'inscricoes_push', 'avisos_enviados', 'equipamentos', 'equipamento_locais', 'vales']
 
 describe('isolamento entre empresas', () => {
   it.each(TABELAS)('%s: ninguém lê linha de outra empresa', async (t) => {

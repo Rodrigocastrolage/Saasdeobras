@@ -1,4 +1,5 @@
 import type { Consulta } from '@/lib/banco'
+import { abertosPorPessoa, aPagar } from '@/lib/equipe-obra'
 
 export type Mes = { mes: string; entrou: number; saiu: number }
 /** Entradas e saídas dos últimos `n` meses, do mais antigo ao atual ("AAAA-MM"). Compra de material conta como saída. */
@@ -19,5 +20,5 @@ export async function ultimosRegistros(q: Consulta, obraId: string) {
   return { fotos, diario: diario as UltimoDiario | undefined }
 }
 
-export const diariasEmAberto = async (q: Consulta, obraId: string) =>
-  (await q('select coalesce(sum(round(dias * diaria_centavos)), 0)::bigint as total from presencas where obra_id = $1 and lancamento_id is null', [obraId]))[0].total as number
+/** O que falta pagar de diária, já sem os vales de cada pessoa. */
+export const diariasEmAberto = async (q: Consulta, obraId: string) => (await abertosPorPessoa(q, obraId)).reduce((s, a) => s + aPagar(a), 0)

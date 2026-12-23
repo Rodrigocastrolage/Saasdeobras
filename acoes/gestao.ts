@@ -6,6 +6,7 @@ import type { Consulta } from '@/lib/banco'
 import { conferirTeto, criarBoleto, existe, obraDoMaterial, registrarCompra } from '@/lib/compras'
 import { INTERVALOS, vencimentos } from '@/lib/contas'
 import { MAX_PROPOSTAS } from '@/lib/cotacao'
+import { abertosPorPessoa } from '@/lib/equipe-obra'
 import { data as fmtData, dinheiro, lerNumero, numero, plural } from '@/lib/formato'
 import { ratear } from '@/lib/nota'
 
@@ -73,13 +74,13 @@ export async function excluirConta(_: Estado, fd: FormData) {
 }
 
 // ---------- Mão de obra ----------
-const dadosTrabalhador = { nome: texto('o nome'), funcao: textoOpcional(60), diaria: centavos('a diária') }
+const dadosTrabalhador = { nome: texto('o nome'), funcao: textoOpcional(60), diaria: centavos('a diária'), telefone: textoOpcional(20).refine((t) => /^[\d\s()+-]*$/.test(t), 'Confira o telefone: use só números.') }
 const DIARIA_MAX = 100_000_00
 
 export async function criarTrabalhador(_: Estado, fd: FormData) {
   return executar('financeiro', z.object({ obra_id: id, ...dadosTrabalhador }).refine((d) => d.diaria <= DIARIA_MAX, 'Confira a diária.'), fd, async (q, d) => {
     await conferirTeto(q, 'trabalhadores', d.obra_id, 300)
-    await q('insert into trabalhadores (obra_id, nome, funcao, diaria_centavos) values ($1,$2,$3,$4)', [d.obra_id, d.nome, d.funcao, d.diaria])
+    await q('insert into trabalhadores (obra_id, nome, funcao, diaria_centavos, telefone) values ($1,$2,$3,$4,$5)', [d.obra_id, d.nome, d.funcao, d.diaria, d.telefone])
     return { ok: `${d.nome} entrou na equipe da obra.` }
   })
 }
@@ -87,7 +88,7 @@ export async function criarTrabalhador(_: Estado, fd: FormData) {
 export async function editarTrabalhador(_: Estado, fd: FormData) {
   const esquema = z.object({ trabalhador_id: id, ...dadosTrabalhador, ativo: marcado, corrigir: marcado }).refine((d) => d.diaria <= DIARIA_MAX, 'Confira a diária.')
   return executar('financeiro', esquema, fd, async (q, d) => {
-    await existe(q('update trabalhadores set nome=$2, funcao=$3, diaria_centavos=$4, ativo=$5 where id=$1 returning id', [d.trabalhador_id, d.nome, d.funcao, d.diaria, d.ativo]))
+    await existe(q('update trabalhadores set nome=$2, funcao=$3, diaria_centavos=$4, ativo=$5, telefone=$6 where id=$1 returning id', [d.trabalhador_id, d.nome, d.funcao, d.diaria, d.ativo, d.ativo ? d.telefone : '']))
     if (d.corrigir) await q('update presencas set diaria_centavos = $2 where trabalhador_id = $1 and lancamento_id is null', [d.trabalhador_id, d.diaria])
   })
 }
@@ -95,8 +96,8 @@ export async function editarTrabalhador(_: Estado, fd: FormData) {
 export async function excluirTrabalhador(_: Estado, fd: FormData) {
   return executar('financeiro', z.object({ trabalhador_id: id }), fd, async (q, d) => {
     await existe(q('select id from trabalhadores where id = $1 for update', [d.trabalhador_id]))
-    const [p] = await q('select 1 from presencas where trabalhador_id = $1 limit 1', [d.trabalhador_id])
-    if (p) throw new ErroUsuario('Essa pessoa já tem presença marcada. Desmarque “Trabalha nesta obra” para ela sair da lista.')
+    const [p] = await q('select 1 from presencas where trabalhador_id = $1 union all select 1 from vales where trabalhador_id = $1 limit 1', [d.trabalhador_id])
+    if (p) throw new ErroUsuario('Essa pessoa já tem presença ou vale lançado. Desmarque “Trabalha nesta obra” para ela sair da lista.')
     await q('delete from trabalhadores where id = $1', [d.trabalhador_id])
     return { ok: 'Pessoa excluída.' }
   })
@@ -129,18 +130,54 @@ export async function pagarDiarias(_: Estado, fd: FormData) {
   return executar('financeiro', esquema, fd, async (q, d) => {
     // Trava as pessoas: dois toques em "Pagar" não pagam duas vezes.
     const pessoas = await q<{ id: string; nome: string }>(`select id, nome from trabalhadores where obra_id = $1 and ($2 = 'todos' or id::text = $2) order by id for update`, [d.obra_id, d.trabalhador_id])
-    let total = 0, n = 0
+    let total = 0, n = 0, descontado = 0
+    const esperam: string[] = []
     for (const p of pessoas) {
       const [s] = await q(`select coalesce(sum(round(dias * diaria_centavos)), 0)::bigint as total, coalesce(sum(dias), 0) as dias, min(data) as de, max(data) as ate
                              from presencas where trabalhador_id = $1 and lancamento_id is null and data <= $2`, [p.id, d.ate])
       if (!s.total) continue
-      const l = await lancar(q, { obra: d.obra_id, tipo: 'gasto', categoria: 'mao_de_obra', valor: s.total, data: d.data,
-        descricao: `Diárias de ${p.nome}, ${s.de === s.ate ? fmtData(s.de) : `${fmtData(s.de)} a ${fmtData(s.ate)}`} (${plural(s.dias, 'dia', 'dias')})` })
+      // Travados: um vale excluído neste instante não pode ser descontado.
+      const vales = await q<{ id: string; valor_centavos: number; lancamento_id: string }>('select id, valor_centavos, lancamento_id from vales where trabalhador_id = $1 and acerto_id is null order by data, criado_em, id for update', [p.id])
+      const desconto = vales.reduce((v, x) => v + x.valor_centavos, 0), liquido = s.total - desconto
+      if (liquido < 0) { esperam.push(p.nome); continue }
+      // O vale já saiu do caixa: só a diferença é gasto novo. Sem diferença, o último vale é quem quita os dias.
+      const l = liquido === 0 ? vales.at(-1)!.lancamento_id : await lancar(q, { obra: d.obra_id, tipo: 'gasto', categoria: 'mao_de_obra', valor: liquido, data: d.data,
+        descricao: `Diárias de ${p.nome}, ${s.de === s.ate ? fmtData(s.de) : `${fmtData(s.de)} a ${fmtData(s.ate)}`} (${plural(s.dias, 'dia', 'dias')}${desconto ? `, menos ${dinheiro(desconto)} de vale` : ''})` })
       await q('update presencas set lancamento_id = $2 where trabalhador_id = $1 and lancamento_id is null and data <= $3', [p.id, l, d.ate])
-      total += s.total; n++
+      await q('update vales set acerto_id = $2, acertado_em = $3 where id = any($1::uuid[])', [vales.map((v) => v.id), l, d.data])
+      total += liquido; descontado += desconto; n++
     }
-    if (!n) throw new ErroUsuario('Não há diária em aberto até essa data.')
-    return { ok: `${dinheiro(total)} lançados em Dinheiro, para ${plural(n, 'pessoa', 'pessoas')}.` }
+    const maior = esperam.length ? `O vale é maior que as diárias até essa data: ${esperam.slice(0, 5).join(', ')}${esperam.length > 5 ? ` e mais ${esperam.length - 5}` : ''}. Fica para o próximo pagamento.` : undefined
+    if (!n) throw new ErroUsuario(maior ?? 'Não há diária em aberto até essa data.')
+    return { ok: `${total ? `${dinheiro(total)} lançados em Dinheiro` : 'Diárias quitadas'}, para ${plural(n, 'pessoa', 'pessoas')}.${descontado ? ` Vales descontados: ${dinheiro(descontado)}.` : ''}`, alerta: maior }
+  })
+}
+
+/** Adiantamento: sai do caixa hoje e é descontado no próximo pagamento de diárias. */
+export async function criarVale(_: Estado, fd: FormData) {
+  return executar('financeiro', z.object({ trabalhador_id: id, valor: centavos('o valor do vale', true).refine((n) => n <= DIARIA_MAX, 'Confira o valor do vale.'), data: dataPassada }), fd, async (q, d) => {
+    const [t] = await q<{ obra_id: string; nome: string }>('select obra_id, nome from trabalhadores where id = $1 for update', [d.trabalhador_id])
+    if (!t) throw new ErroUsuario('Pessoa não encontrada. Atualize a página.')
+    await conferirTeto(q, 'vales', t.obra_id, 20_000) // conta também os já descontados
+    const l = await lancar(q, { obra: t.obra_id, tipo: 'gasto', categoria: 'mao_de_obra', valor: d.valor, data: d.data, descricao: `Vale de ${t.nome}` })
+    await q('insert into vales (obra_id, trabalhador_id, valor_centavos, data, lancamento_id) values ($1,$2,$3,$4,$5)', [t.obra_id, d.trabalhador_id, d.valor, d.data, l])
+    const a = (await abertosPorPessoa(q, t.obra_id)).find((x) => x.trabalhador_id === d.trabalhador_id)!
+    return { ok: 'Vale lançado em Dinheiro. Ele sai do próximo pagamento.', alerta: a.vales > a.diarias ? `Os vales passam ${dinheiro(a.vales - a.diarias)} do que ${t.nome} já trabalhou e ainda não recebeu.` : undefined }
+  })
+}
+
+/** Reabre os dias e os vales de um pagamento. Se quem quitou foi um vale, ele continua lançado. */
+export async function desfazerPagamento(_: Estado, fd: FormData) {
+  return executar('financeiro', z.object({ lancamento_id: id }), fd, async (q, d) => {
+    const [p] = await q<{ trabalhador_id: string }>('select trabalhador_id from presencas where lancamento_id = $1 limit 1', [d.lancamento_id])
+    if (!p) throw new ErroUsuario('Pagamento não encontrado. Atualize a página.')
+    await q('select id from trabalhadores where id = $1 for update', [p.trabalhador_id])
+    const [vale] = await q('select 1 from vales where lancamento_id = $1', [d.lancamento_id])
+    if (vale) {
+      await q('update presencas set lancamento_id = null where lancamento_id = $1', [d.lancamento_id])
+      await q('update vales set acerto_id = null where acerto_id = $1', [d.lancamento_id])
+    } else await existe(q('delete from lancamentos where id = $1 returning id', [d.lancamento_id]))
+    return { ok: 'Pagamento desfeito. Os dias e os vales voltaram a ficar em aberto.' }
   })
 }
 

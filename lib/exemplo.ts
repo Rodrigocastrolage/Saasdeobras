@@ -68,6 +68,8 @@ export async function criarObraExemplo(q: Consulta) {
     const [t] = await q<{ id: string }>('insert into trabalhadores (obra_id, nome, funcao, diaria_centavos) values ($1,$2,$3,$4) returning id', [id, nome, funcao, diaria])
     for (const atras of dias) await q('insert into presencas (obra_id, trabalhador_id, data, dias, diaria_centavos) values ($1,$2,$3,1,$4)', [id, t.id, d(atras), diaria])
   }
+  const [vale] = await q<{ id: string }>(`insert into lancamentos (obra_id, tipo, categoria, descricao, valor_centavos, data) values ($1,'gasto','mao_de_obra','Vale de Antônio',15000,$2) returning id`, [id, d(3)])
+  await q(`insert into vales (obra_id, trabalhador_id, valor_centavos, data, lancamento_id) select obra_id, id, 15000, $2, $3 from trabalhadores where obra_id = $1 and nome = 'Antônio'`, [id, d(3), vale.id])
   await q(`insert into empreitas (obra_id, nome, servico, valor_centavos) values ($1,'Gesso Lima','Forro de gesso, 120 m²',960000)`, [id])
 
   // [nome, quantidade, onde, com quem] e, se alugada, [locadora, centavos, período, retirada há, devolver em]

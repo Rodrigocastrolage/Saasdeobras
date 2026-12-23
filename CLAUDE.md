@@ -17,6 +17,7 @@ SaaS de gestão de obras: diário, material, dinheiro, previsão de entrega, dic
 - `contas.movimento_id` = boleto de uma compra só; `movimentos.boleto_id` = várias compras num boleto (cotação): excluir uma desconta dele
 - Tetos por obra em `conferirTeto`; erro vai para o registro por `semDados()`, nunca inteiro. A rodada diária também faz a faxina de `limites`
 - Ferramentas (`acoes/ferramentas.ts`, `lib/aluguel.ts`): da empresa muda de obra, alugada fica na que paga. Aluguel só vira gasto em `acertarAluguel`; o que aparece antes é estimativa
+- `lib/equipe-obra.ts`: funções, diárias e vales em aberto, dados do recibo. Vale vira gasto na hora (`vales.lancamento_id`) e sai do próximo pagamento (`vales.acerto_id`); se os dois empatam, quem quita os dias é o próprio vale. `POST /api/recibo` monta o PDF e não guarda
 - `lib/painel.ts`: consultas do painel da obra (`app/app/obras/[id]/page.tsx`); as de dinheiro só rodam para quem vê valores
 - `lib/relatorio.ts` junta os dados do cliente e `lib/relatorio-pdf.ts` desenha; `POST /api/relatorio` gera na hora e não guarda
 - Conta quitada, diária paga e empreita paga viram `lancamentos`; `contas.ja_lancado` = boleto de compra que já soma como material

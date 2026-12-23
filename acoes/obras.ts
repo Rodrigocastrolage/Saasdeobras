@@ -268,7 +268,12 @@ export async function criarLancamento(_: Estado, fd: FormData) {
 
 export async function excluirLancamento(_: Estado, fd: FormData) {
   return executar('financeiro', z.object({ lancamento_id: id }), fd, async (q, d) => {
-    // A conta, as diárias e a empreita que esse pagamento quitou voltam a ficar em aberto.
+    // Mesma trava de pagarDiarias, antes de tudo: reabrir dias no meio de outro pagamento os daria por pagos sem pagar.
+    await q('select id from trabalhadores where id in (select trabalhador_id from presencas where lancamento_id = $1 union select trabalhador_id from vales where lancamento_id = $1) order by id for update', [d.lancamento_id])
+    // Vale já descontado: apagar só ele deixaria o pagamento menor que o devido.
+    const [v] = await q('select acerto_id from vales where lancamento_id = $1 for update', [d.lancamento_id])
+    if (v?.acerto_id && v.acerto_id !== d.lancamento_id) throw new ErroUsuario('Esse vale já foi descontado num pagamento. Desfaça o pagamento antes, na ficha da pessoa em Mão de obra.')
+    // A conta, as diárias, os vales e a empreita que esse pagamento quitou voltam a ficar em aberto.
     await q('update contas set pago_em = null where lancamento_id = $1', [d.lancamento_id])
     await existe(q('delete from lancamentos where id = $1 returning id', [d.lancamento_id]))
     return { ok: 'Lançamento excluído.' }

@@ -330,7 +330,7 @@ a.numero { gap: .25rem; } .numero > span:first-child { font-size: .75rem; font-w
   /* Só .conteudo rola; a barra tem lugar próprio embaixo. Nada de position: fixed aqui (ver componentes/rolagem.tsx). */
   .casca { display: flex; flex-direction: column; height: 100dvh; min-height: 0; overflow: hidden; }
   .lateral { display: none; }
-  .conteudo { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding: 0 1.25rem 1.5rem; gap: .75rem; }
+  .conteudo { position: relative; grid-auto-rows: max-content; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding: 0 1.25rem 1.5rem; gap: .75rem; }
   .cabecalho { margin: 0 -1.25rem .25rem; padding: calc(.875rem + env(safe-area-inset-top)) 1.25rem .875rem; background: var(--folha); border-bottom: 1px solid var(--linha); }
   .cabecalho > div:first-child { flex: 1 0 100%; min-height: 38px; padding-right: 4.5rem; }
   .cabecalho > .acoes > * { flex: 1; white-space: nowrap; } .cabecalho > .acoes { width: 100%; }

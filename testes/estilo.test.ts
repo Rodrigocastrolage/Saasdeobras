@@ -11,3 +11,6 @@ it('impressão solta a altura da tela, senão só sai a primeira página', () =>
   expect(papel).toMatch(/\.casca \{[^}]*height: auto; overflow: visible/)
   expect(papel).toMatch(/\.conteudo \{[^}]*overflow: visible/)
 })
+it('no celular, cada bloco da tela tem a altura do conteúdo: sem isto a tabela de materiais fica espremida', () => {
+  expect(css).toMatch(/\.conteudo \{[^}]*grid-auto-rows: max-content;[^}]*overflow-y: auto/)
+})
