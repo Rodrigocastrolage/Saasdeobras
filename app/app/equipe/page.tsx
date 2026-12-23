@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: 'Equipe' }
 
 const ACOES: Record<string, string> = {
   login: 'Entrou', login_falhou: 'Errou a senha', cadastro: 'Criou a empresa', senha_trocada: 'Trocou a senha', senha_redefinida: 'Redefiniu a senha',
-  convite: 'Convidou', convite_aceito: 'Aceitou o convite', convite_cancelado: 'Cancelou convite', link_de_senha: 'Gerou link de senha', acesso_alterado: 'Mudou acesso',
+  convite: 'Convidou', convite_aceito: 'Aceitou o convite', convite_cancelado: 'Cancelou convite', link_de_senha: 'Gerou link de senha', acesso_alterado: 'Mudou acesso', copia: 'Baixou a cópia dos dados',
 }
 const opcoes = Object.entries(PAPEIS).map(([k, p]) => <option key={k} value={k}>{p.nome}</option>)
 

@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { editarObra, excluirObra } from '@/acoes/obras'
 import { CamposObra } from '@/componentes/campos-obra'
 import { Formulario } from '@/componentes/formulario'
@@ -22,7 +23,7 @@ export default async function Ajustes({ params }: PropsObra) {
         </Formulario>
       </section>
       {pode(u, 'excluirObra') && <section className="folha"><h2>Excluir obra</h2>
-        <p className="suave">Apaga também materiais, lançamentos, diário, fotos e as ferramentas que estão nela. Ferramenta da empresa que vai continuar em uso: mude de obra antes. Não tem volta.</p>
+        <p className="suave">Apaga também materiais, lançamentos, diário, fotos e as ferramentas que estão nela. Ferramenta da empresa que vai continuar em uso: mude de obra antes. Não tem volta: se quiser guardar os números, baixe antes a <Link href="/app/conta#copia">cópia dos dados</Link>.</p>
         <Formulario acao={excluirObra} botao="Excluir obra" tipo="perigo">
           <input type="hidden" name="obra_id" value={obra.id} />
           <label>Digite o nome da obra para confirmar<input name="confirmacao" required autoComplete="off" placeholder={obra.nome} /></label>
