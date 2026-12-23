@@ -9,7 +9,11 @@ export function Formulario({ acao, botao, children, limpar = false, tipo = '' }:
 }) {
   const [estado, enviar, pendente] = useAcao(acao)
   const form = useRef<HTMLFormElement>(null)
-  useEffect(() => { if (estado?.ok && limpar) form.current?.reset() }, [estado, limpar])
+  useEffect(() => {
+    if (!estado?.ok) return
+    if (limpar) form.current?.reset()
+    form.current?.querySelectorAll<HTMLInputElement>('input[type=password]').forEach((i) => { i.value = '' }) // não fica pronta para o próximo toque
+  }, [estado, limpar])
   return (
     <form ref={form} action={enviar} className="formulario" onSubmit={(e) => {
       e.preventDefault()

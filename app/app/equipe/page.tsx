@@ -3,6 +3,7 @@ import { alterarMembro, cancelarConvite, convidar, linkDeSenha } from '@/acoes/c
 import { BotaoConfirmar, Formulario } from '@/componentes/formulario'
 import { Janela } from '@/componentes/janela'
 import { Cabecalho, Status } from '@/componentes/pecas'
+import { PerfilAcesso, SuaSenha } from '@/componentes/perfil-acesso'
 import { sistema } from '@/lib/banco'
 import { PAPEIS, type Papel } from '@/lib/permissoes'
 import { exigir } from '@/lib/sessao'
@@ -13,7 +14,7 @@ const ACOES: Record<string, string> = {
   login: 'Entrou', login_falhou: 'Errou a senha', cadastro: 'Criou a empresa', senha_trocada: 'Trocou a senha', senha_redefinida: 'Redefiniu a senha',
   convite: 'Convidou', convite_aceito: 'Aceitou o convite', convite_cancelado: 'Cancelou convite', link_de_senha: 'Gerou link de senha', acesso_alterado: 'Mudou acesso', copia: 'Baixou a cópia dos dados',
 }
-const opcoes = Object.entries(PAPEIS).map(([k, p]) => <option key={k} value={k}>{p.nome}</option>)
+const perfis = Object.entries(PAPEIS).map(([k, p]): [string, string] => [k, p.nome])
 
 export default async function Equipe() {
   const u = await exigir('equipe')
@@ -35,12 +36,9 @@ export default async function Equipe() {
               {p.id !== u.id && <Janela botao="Mudar acesso" titulo={`Acesso de ${p.nome}`} className="linkbotao">
                 <Formulario acao={alterarMembro} botao="Salvar" tipo="discreto">
                   <input type="hidden" name="usuario_id" value={p.id} />
-                  <div className="campos">
-                    <label>Perfil<select name="papel" defaultValue={p.papel}>{opcoes}</select></label>
-                    <label>Acesso<select name="ativo" defaultValue={p.ativo ? 'sim' : 'nao'}><option value="sim">Pode entrar</option><option value="nao">Bloqueado</option></select></label>
-                  </div>
+                  <PerfilAcesso key={`${p.papel}${p.ativo}`} perfis={perfis} atual={p.papel} ativo={p.ativo} />
                 </Formulario>
-                {p.ativo && <Formulario acao={linkDeSenha} botao="Gerar link para trocar a senha" tipo="discreto"><input type="hidden" name="usuario_id" value={p.id} /></Formulario>}
+                {p.ativo && <Formulario acao={linkDeSenha} botao="Gerar link para trocar a senha" tipo="discreto"><input type="hidden" name="usuario_id" value={p.id} />{p.papel === 'admin' && <SuaSenha />}</Formulario>}
               </Janela>}
             </li>))}</ul>
           {convites.length > 0 && <><h2>Convites em aberto</h2><ul className="pessoas">{convites.map((c) => (
@@ -49,7 +47,7 @@ export default async function Equipe() {
         <section className="folha"><h2>Convidar</h2>
           <Formulario acao={convidar} botao="Gerar convite">
             <label>E-mail<input name="email" type="email" required autoComplete="off" /></label>
-            <label>Perfil<select name="papel" defaultValue="campo">{opcoes}</select></label>
+            <PerfilAcesso perfis={perfis} atual="campo" />
           </Formulario>
           <dl className="descricoes">{Object.values(PAPEIS).map((p) => <div key={p.nome}><dt>{p.nome}</dt><dd>{p.descricao}</dd></div>)}</dl>
         </section>

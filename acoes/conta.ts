@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { sistema } from '@/lib/banco'
 import { CADASTRO_FECHADO, cadastroAberto } from '@/lib/cadastro'
 import { CONVITE_VALIDO } from '@/lib/convites'
+import { recusaDaSenha } from '@/lib/confirmar-senha'
 import { gravarSenha } from '@/lib/credencial'
 import { conferirSenha, FilaCheia, gerarHash, hashToken, novoToken, problemaNaSenha } from '@/lib/senha'
 import { abrirSessao, auditar, fecharSessao, usuarioAtual } from '@/lib/sessao'
@@ -114,13 +115,17 @@ async function administrador() {
   if (!u) redirect('/entrar')
   return pode(u, 'equipe') ? u : null
 }
+const minhaSenha = z.string().max(200, 'Senha longa demais.').optional()
+// Dar acesso de administrador pede a senha: senão um celular desbloqueado criaria outro administrador e levaria tudo por ele.
 const NEGADO = { erro: 'Só administradores gerenciam a equipe.' }
 
 export async function convidar(_: Estado, fd: FormData): Promise<Estado> {
   const u = await administrador()
   if (!u) return NEGADO
-  const { d, erro } = ler(z.object({ email, papel }), fd)
+  const { d, erro } = ler(z.object({ email, papel, senha: minhaSenha }), fd)
   if (!d) return { erro }
+  const recusa = d.papel === 'admin' && (await recusaDaSenha(u, d.senha, 'ao convidar administrador'))
+  if (recusa) return { erro: recusa.erro }
   if (!(await dentroDoLimite(`convite:${u.empresa_id}`, 30, 3600))) return { erro: 'Muitos convites seguidos. Tente mais tarde.' }
   const token = novoToken()
   await sistema(async (q) => {
@@ -135,12 +140,16 @@ export async function convidar(_: Estado, fd: FormData): Promise<Estado> {
 export async function linkDeSenha(_: Estado, fd: FormData): Promise<Estado> {
   const u = await administrador()
   if (!u) return NEGADO
-  const { d, erro } = ler(z.object({ usuario_id: id }), fd)
+  const { d, erro } = ler(z.object({ usuario_id: id, senha: minhaSenha }), fd)
   if (!d) return { erro }
   if (d.usuario_id === u.id) return { erro: 'Para mudar a sua própria senha, use a página Conta.' }
+  const [p] = await sistema((q) => q('select papel from usuarios where id = $1 and empresa_id = $2 and ativo', [d.usuario_id, u.empresa_id]))
+  if (!p) return { erro: 'Pessoa não encontrada.' }
+  const recusa = p.papel === 'admin' && (await recusaDaSenha(u, d.senha, 'ao gerar link de administrador'))
+  if (recusa) return { erro: recusa.erro }
   const token = novoToken()
   const alvo = await sistema(async (q) => {
-    const [a] = await q('select id, nome, email, papel from usuarios where id = $1 and empresa_id = $2 and ativo', [d.usuario_id, u.empresa_id])
+    const [a] = await q('select id, nome, email, papel from usuarios where id = $1 and empresa_id = $2 and ativo and papel = $3 for update', [d.usuario_id, u.empresa_id, p.papel]) // virou administrador no meio? recomeça e pede a senha
     if (!a) return null
     await q('delete from convites where usuario_id = $1', [a.id])
     await q(`insert into convites (token_hash, empresa_id, email, papel, usuario_id, criado_por, expira_em) values ($1,$2,$3,$4,$5,$6, now() + interval '1 day')`,
@@ -155,17 +164,24 @@ export async function linkDeSenha(_: Estado, fd: FormData): Promise<Estado> {
 export async function alterarMembro(_: Estado, fd: FormData): Promise<Estado> {
   const u = await administrador()
   if (!u) return NEGADO
-  const { d, erro } = ler(z.object({ usuario_id: id, papel, ativo: z.enum(['sim', 'nao']) }), fd)
+  const { d, erro } = ler(z.object({ usuario_id: id, papel, ativo: z.enum(['sim', 'nao']), senha: minhaSenha }), fd)
   if (!d) return { erro }
   if (d.usuario_id === u.id) return { erro: 'Você não pode mudar o próprio acesso. Peça a outro administrador.' }
+  const [p] = await sistema((q) => q('select papel, ativo from usuarios where id = $1 and empresa_id = $2', [d.usuario_id, u.empresa_id]))
+  if (!p) return { erro: 'Pessoa não encontrada.' }
+  const promove = d.papel === 'admin' && d.ativo === 'sim' && !(p.papel === 'admin' && p.ativo)
+  const recusa = promove && (await recusaDaSenha(u, d.senha, 'ao dar acesso de administrador'))
+  if (recusa) return { erro: recusa.erro }
   const achou = await sistema(async (q) => {
     // Um de cada vez, conferindo de novo: dois administradores se rebaixando juntos deixariam a empresa sem nenhum.
     await q('select 1 from empresas where id = $1 for no key update', [u.empresa_id])
     const [eu] = await q(`select 1 from usuarios where id = $1 and empresa_id = $2 and papel = 'admin' and ativo`, [u.id, u.empresa_id])
     if (!eu) return null
-    const [a] = await q('update usuarios set papel = $3, ativo = $4 where id = $1 and empresa_id = $2 returning email',
-      [d.usuario_id, u.empresa_id, d.papel, d.ativo === 'sim'])
+    const [a] = await q('update usuarios set papel = $3, ativo = $4 where id = $1 and empresa_id = $2 and papel = $5 and ativo = $6 returning email',
+      [d.usuario_id, u.empresa_id, d.papel, d.ativo === 'sim', p.papel, p.ativo])
     if (!a) return false
+    // Link de senha pedido quando a pessoa ainda não era administradora não serve mais: foi gerado sem a senha de ninguém.
+    if (promove) await q('delete from convites where usuario_id = $1', [d.usuario_id])
     if (d.ativo === 'nao' || d.papel !== 'admin') await q('delete from convites where criado_por = $1', [d.usuario_id])
     if (d.ativo === 'nao') {
       await q('delete from sessoes where usuario_id = $1', [d.usuario_id])
@@ -177,7 +193,7 @@ export async function alterarMembro(_: Estado, fd: FormData): Promise<Estado> {
   })
   revalidatePath('/app/equipe')
   if (achou === null) return NEGADO
-  return achou ? { ok: 'Acesso atualizado.' } : { erro: 'Pessoa não encontrada.' }
+  return achou ? { ok: 'Acesso atualizado.' } : { erro: 'O acesso desta pessoa mudou agora há pouco. Atualize a página e tente de novo.' }
 }
 
 export async function cancelarConvite(_: Estado, fd: FormData): Promise<Estado> {
